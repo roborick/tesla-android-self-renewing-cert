@@ -16,6 +16,6 @@ opened, and it no longer creates an ordinary file in place of a missing device.
 
 Changes made here (December 2026): the settings API listens only on the Pi itself, no
 longer allows every web site, and no longer exits when it cannot read the serial number,
-USB list or a network interface.
+USB list or a network interface. The touch service also listens only on the Pi itself.
 
 Build: `ANDROID_NDK=<path to r27> ./build.sh`

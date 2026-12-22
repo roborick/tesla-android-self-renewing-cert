@@ -31,6 +31,16 @@ function randomName(length = 6) {
   return out
 }
 
+// One home or phone usually holds a whole IPv6 /64, so count that as one address.
+function network(ip) {
+  if (!ip.includes(':')) return ip
+  const [head, tail] = ip.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const zeros = tail === undefined ? 0 : 8 - left.length - right.length
+  return [...left, ...Array(Math.max(zeros, 0)).fill('0'), ...right].slice(0, 4).map((g) => parseInt(g, 16)).join(':')
+}
+
 async function dns(env, method, path, body) {
   const r = await fetch(`https://api.cloudflare.com/client/v4/zones/${env.ZONE_ID}/dns_records${path}`, {
     method,
@@ -45,7 +55,7 @@ async function dns(env, method, path, body) {
 
 async function register(request, env) {
   const t = now()
-  const ip = request.headers.get('cf-connecting-ip') || ''
+  const ip = network(request.headers.get('cf-connecting-ip') || '')
   // Keyed with a secret so the stored value cannot be turned back into an address.
   const who = await sha256(`${env.DNS_TOKEN}|${ip}|${Math.floor(t / DAY)}`)
   const token = hex(crypto.getRandomValues(new Uint8Array(32)))

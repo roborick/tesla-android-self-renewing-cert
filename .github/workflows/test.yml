@@ -9,18 +9,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version-file: services/certd/go.mod
+          go-version: 1.26.12 # the version the ready-made program was built with
           cache: false
       - run: go vet ./... && go test ./...
         working-directory: services/certd
-      - uses: actions/setup-node@v4
+      - name: The ready-made program matches its source
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -buildid=" -o /tmp/certd .
+          cmp /tmp/certd prebuilt/tesla-android-certd
+        working-directory: services/certd
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      - run: node --test services/names/worker.test.mjs
+      - run: node --test services/names/worker.test.mjs services/lighttpd/tests/webcodecs-recovery.test.js
       - run: services/certd/integration/run.sh
-      - run: bash -n tools/certd-install.sh
+      - run: shellcheck -S warning tools/certd-install.sh
