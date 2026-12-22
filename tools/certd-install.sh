@@ -55,9 +55,16 @@ keep() { sh_ "[ -f $2 ] || { cp $1 $2.tmp && sync && mv $2.tmp $2; }" || die "co
 writable() {
   local t='touch /vendor/.rw /system/bin/.rw && rm /vendor/.rw /system/bin/.rw'
   sh_ "$t" > /dev/null 2>&1 && return
-  adb remount || true
+  # After a reboot the writable layer is there, but locked.
+  sh_ "grep -q '^overlay /vendor ' /proc/mounts && mount -o remount,rw /vendor && mount -o remount,rw /system" > /dev/null 2>&1 || true
   sh_ "$t" > /dev/null 2>&1 && return
-  die "/vendor or /system is still read-only. If adb asked for a reboot, reboot the Pi and run this again."
+  adb push "$repo/tools/certd-remount.sh" /data/local/tmp/certd-remount.sh > /dev/null
+  sh_ "sh /data/local/tmp/certd-remount.sh; r=\$?; rm -f /data/local/tmp/certd-remount.sh; exit \$r" ||
+    die "could not make /vendor and /system writable; nothing was changed"
+  sh_ "$t" > /dev/null 2>&1 && return
+  echo "The Pi has to restart once before anything can be installed: adb reboot"
+  echo "Then connect adb again (wireless debugging may need switching on again) and repeat this command."
+  exit 3
 }
 case "${1:-}" in
   check) check ;;
@@ -102,10 +109,10 @@ case "${1:-}" in
     sh_ sync
     # Without a domain the Pi asks for a free one. If it is offline now, it asks again after the reboot.
     if [ -z "$config" ]; then
-      if name=$(sh_ "/vendor/bin/tesla-android-certd register 2>/dev/null"); then
+      if name=$(sh_ "/vendor/bin/tesla-android-certd register"); then
         echo "Your Pi's address: https://$(tr -d '\r' <<< "$name")"
       else
-        echo "No address yet. The Pi will ask again when it is online."
+        echo "No free address yet; the reason is above. The Pi asks again after the reboot."
       fi
     fi
     echo "Installed. Reboot the Pi with internet connected, wait 5 minutes, then run: $0 status" ;;
