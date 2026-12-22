@@ -1,23 +1,26 @@
 # certd
 
 Keeps the web server's certificate valid on the device, so a release never expires. It uses
-a free `dashperch.com` address by default, or a DuckDNS name or a domain you own.
+the shared address `car.dashperch.com` by default, or a DuckDNS name or a domain you own.
 
 **At boot,** `prepare` runs before the hotspot and web server. It always leaves a
 certificate lighttpd can load (self-signed if there is nothing better), and writes the
 host names into lighttpd's config, the fullscreen redirect page and the hotspot's DNS.
 
-**While running,** `run` renews through Let's Encrypt when a third of the lifetime is
-left. It proves ownership with a temporary DNS record, so
-nothing needs to reach the Pi from outside. The new certificate is used from the next
+**While running,** `run` renews when a third of the lifetime is left. Ownership is proved
+with a temporary DNS record, so nothing needs to reach the Pi from outside. The new certificate is used from the next
 boot, or at once if the old one has under 3 days left.
 
-## Default: a free address, no account
+## Default: the shared address, no account
 
-With `-free-name`, an unconfigured device asks `api.dashperch.com` for a random name and
-keeps the access token it gets back. The token can only publish that device's own
-`_acme-challenge` records. The service is in [services/names](../names/worker.js).
-`http://device.teslaandroid.com` forwards to the new address once it has a certificate.
+With `-free-name`, an unconfigured device uses `car.dashperch.com`. It makes its own key and
+posts a signing request to `api.dashperch.com/v1/certificates` until the certificate is
+ready. The service holds the certificate authority account and publishes the DNS records, so
+the device stores no token. The code is in [services/names](../names/worker.js); the account
+is made once with [register.mjs](../names/register.mjs).
+`http://device.teslaandroid.com` forwards to the address once it has a certificate.
+
+Certificates for a DuckDNS name or your own domain come from Let's Encrypt, directly.
 
 ## Setup with DuckDNS
 

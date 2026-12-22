@@ -104,51 +104,12 @@ func waitTXT(ctx context.Context, r *net.Resolver, name, want string) error {
 	}
 }
 
-// obtain gets a certificate using DNS validation and stores it as next.pem.
+// obtain gets a certificate and stores it as next.pem.
 func obtain(ctx context.Context, dir string, c *Config) error {
-	token, err := loadToken(dir)
-	if err != nil {
-		return err
-	}
 	resolver := newResolver(c.Resolver)
-	acmeHTTP, err := httpClient(resolver, c.ACMECAFile)
+	plainHTTP, err := httpClient(resolver, "")
 	if err != nil {
 		return err
-	}
-	dnsHTTP, err := httpClient(resolver, "")
-	if err != nil {
-		return err
-	}
-	var dns dnsProvider = &cloudflare{api: c.CloudflareAPI, zone: c.ZoneID, token: token, http: dnsHTTP}
-	if label, ok := strings.CutSuffix(c.Domain, duckSuffix); ok {
-		dns = &duckdns{api: c.DuckDNSAPI, label: label, token: token, settle: 20 * time.Second, http: dnsHTTP}
-	} else if strings.HasSuffix(c.Domain, perchSuffix) {
-		dns = &dashperch{api: c.DashperchAPI, domain: c.Domain, token: token, http: dnsHTTP}
-	}
-	key, err := accountKey(dir)
-	if err != nil {
-		return err
-	}
-	cl := &acme.Client{Key: key, HTTPClient: acmeHTTP, DirectoryURL: c.ACMEDirectory, UserAgent: "tesla-android-certd"}
-	acct := &acme.Account{}
-	if c.Email != "" {
-		acct.Contact = []string{"mailto:" + c.Email}
-	}
-	if _, err := cl.Register(ctx, acct, acme.AcceptTOS); err != nil && !errors.Is(err, acme.ErrAccountAlreadyExists) {
-		return fmt.Errorf("account: %w", err)
-	}
-	order, err := cl.AuthorizeOrder(ctx, acme.DomainIDs(names(c.Domain)...))
-	if err != nil {
-		return fmt.Errorf("order: %w", err)
-	}
-	orderURL := order.URI
-	for _, u := range order.AuthzURLs {
-		if err := authorize(ctx, cl, dns, resolver, u); err != nil {
-			return err
-		}
-	}
-	if order, err = cl.WaitOrder(ctx, orderURL); err != nil {
-		return fmt.Errorf("order: %w", err)
 	}
 	// RSA, because the stock web server config offers an RSA-only cipher.
 	certKey, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -159,17 +120,14 @@ func obtain(ctx context.Context, dir string, c *Config) error {
 	if err != nil {
 		return err
 	}
-	chain, _, err := cl.CreateOrderCert(ctx, order.FinalizeURL, csr, true)
+	var chain [][]byte
+	if c.Domain == sharedDomain {
+		chain, err = requestShared(ctx, plainHTTP, c.DashperchAPI, csr, 10*time.Second)
+	} else {
+		chain, err = requestACME(ctx, dir, c, resolver, plainHTTP, csr)
+	}
 	if err != nil {
-		// The library follows a Location header that servers may leave out of the
-		// finalize response. The order URL is known, so collect the result there.
-		done, werr := cl.WaitOrder(ctx, orderURL)
-		if werr != nil || done.CertURL == "" {
-			return fmt.Errorf("finalize: %w", errors.Join(err, werr))
-		}
-		if chain, err = cl.FetchCert(ctx, done.CertURL, true); err != nil {
-			return fmt.Errorf("download: %w", err)
-		}
+		return err
 	}
 	b, err := encodePair(certKey, chain)
 	if err != nil {
@@ -181,6 +139,62 @@ func obtain(ctx context.Context, dir string, c *Config) error {
 	}
 	_, err = loadPair(next, c.Domain)
 	return err
+}
+
+// requestACME talks to the certificate authority itself, using DNS validation.
+func requestACME(ctx context.Context, dir string, c *Config, resolver *net.Resolver, dnsHTTP *http.Client, csr []byte) ([][]byte, error) {
+	token, err := loadToken(dir)
+	if err != nil {
+		return nil, err
+	}
+	acmeHTTP, err := httpClient(resolver, c.ACMECAFile)
+	if err != nil {
+		return nil, err
+	}
+	var dns dnsProvider = &cloudflare{api: c.CloudflareAPI, zone: c.ZoneID, token: token, http: dnsHTTP}
+	if label, ok := strings.CutSuffix(c.Domain, duckSuffix); ok {
+		dns = &duckdns{api: c.DuckDNSAPI, label: label, token: token, settle: 20 * time.Second, http: dnsHTTP}
+	} else if strings.HasSuffix(c.Domain, perchSuffix) {
+		dns = &dashperch{api: c.DashperchAPI, domain: c.Domain, token: token, http: dnsHTTP}
+	}
+	key, err := accountKey(dir)
+	if err != nil {
+		return nil, err
+	}
+	cl := &acme.Client{Key: key, HTTPClient: acmeHTTP, DirectoryURL: c.ACMEDirectory, UserAgent: "tesla-android-certd"}
+	acct := &acme.Account{}
+	if c.Email != "" {
+		acct.Contact = []string{"mailto:" + c.Email}
+	}
+	if _, err := cl.Register(ctx, acct, acme.AcceptTOS); err != nil && !errors.Is(err, acme.ErrAccountAlreadyExists) {
+		return nil, fmt.Errorf("account: %w", err)
+	}
+	order, err := cl.AuthorizeOrder(ctx, acme.DomainIDs(names(c.Domain)...))
+	if err != nil {
+		return nil, fmt.Errorf("order: %w", err)
+	}
+	orderURL := order.URI
+	for _, u := range order.AuthzURLs {
+		if err := authorize(ctx, cl, dns, resolver, u); err != nil {
+			return nil, err
+		}
+	}
+	if order, err = cl.WaitOrder(ctx, orderURL); err != nil {
+		return nil, fmt.Errorf("order: %w", err)
+	}
+	chain, _, err := cl.CreateOrderCert(ctx, order.FinalizeURL, csr, true)
+	if err != nil {
+		// The library follows a Location header that servers may leave out of the
+		// finalize response. The order URL is known, so collect the result there.
+		done, werr := cl.WaitOrder(ctx, orderURL)
+		if werr != nil || done.CertURL == "" {
+			return nil, fmt.Errorf("finalize: %w", errors.Join(err, werr))
+		}
+		if chain, err = cl.FetchCert(ctx, done.CertURL, true); err != nil {
+			return nil, fmt.Errorf("download: %w", err)
+		}
+	}
+	return chain, nil
 }
 
 func authorize(ctx context.Context, cl *acme.Client, dns dnsProvider, r *net.Resolver, url string) error {

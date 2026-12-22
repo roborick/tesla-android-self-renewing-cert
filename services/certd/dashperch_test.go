@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,16 +13,9 @@ import (
 	"time"
 )
 
-func TestRegisterOnceAndPublishOwnRecords(t *testing.T) {
-	created := 0
+func TestOlderFreeNamePublishesOnlyItsOwnRecords(t *testing.T) {
 	var calls []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/names" {
-			created++
-			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(`{"domain":"abc234.dashperch.com","token":"secret"}`))
-			return
-		}
 		if r.Header.Get("Authorization") != "Bearer secret" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -32,25 +26,9 @@ func TestRegisterOnceAndPublishOwnRecords(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer srv.Close()
-	dir, ctx := t.TempDir(), context.Background()
-	for range 2 {
-		d, err := register(ctx, dir, srv.URL)
-		if err != nil || d != "abc234.dashperch.com" {
-			t.Fatal(d, err)
-		}
-	}
-	if created != 1 {
-		t.Fatalf("registered %d times", created)
-	}
-	if st, err := os.Stat(filepath.Join(dir, "dns.token")); err != nil || st.Mode().Perm() != 0o600 {
-		t.Fatal("token permissions", err)
-	}
-	c, err := loadConfig(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := &dashperch{api: c.DashperchAPI, domain: c.Domain, token: "secret", http: srv.Client()}
-	for _, n := range names(c.Domain) {
+	ctx, domain := context.Background(), "abc234.dashperch.com"
+	p := &dashperch{api: srv.URL, domain: domain, token: "secret", http: srv.Client()}
+	for _, n := range names(domain) {
 		remove, err := p.present(ctx, "_acme-challenge."+n, "v")
 		if err != nil {
 			t.Fatal(err)
@@ -67,27 +45,70 @@ func TestRegisterOnceAndPublishOwnRecords(t *testing.T) {
 	}
 }
 
-func TestRegisterRefusesBadAnswersAndBadConfig(t *testing.T) {
-	answer := ""
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(answer))
-	}))
-	defer srv.Close()
-	for _, answer = range []string{"", `{}`, `{"domain":"evil.example","token":"x"}`, `{"domain":"a.b.dashperch.com","token":"x"}`, `{"domain":"abc.dashperch.com"}`} {
+func TestRegisterKeepsAnOwnersDomain(t *testing.T) {
+	for _, c := range []struct{ config, want string }{
+		{"", sharedDomain},
+		{`{"domain":"abc234.dashperch.com"}`, sharedDomain},
+		{`{"domain":"me.duckdns.org"}`, "me.duckdns.org"},
+	} {
 		dir := t.TempDir()
-		if _, err := register(context.Background(), dir, srv.URL); err == nil {
-			t.Fatalf("accepted %q", answer)
+		if c.config != "" {
+			write(t, filepath.Join(dir, "config.json"), c.config)
 		}
-		if _, err := os.Stat(filepath.Join(dir, "config.json")); err == nil {
-			t.Fatalf("wrote a config for %q", answer)
+		if got, err := register(dir, perchAPI); err != nil || got != c.want {
+			t.Fatal(c.config, got, err)
+		}
+		if cfg, err := loadConfig(dir); err != nil || cfg.Domain != c.want {
+			t.Fatal(c.config, cfg, err)
 		}
 	}
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "config.json"), "{")
-	answer = `{"domain":"abc234.dashperch.com","token":"x"}`
-	if _, err := register(context.Background(), dir, srv.URL); err == nil {
+	if _, err := register(dir, perchAPI); err == nil {
 		t.Fatal("replaced a damaged config instead of reporting it")
+	}
+}
+
+func TestRequestShared(t *testing.T) {
+	type answer struct {
+		status int
+		body   string
+	}
+	good := answer{200, `{"chain":"-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"}`}
+	wait := answer{202, `{"retry":10}`}
+	drop := answer{0, ""}
+	for name, c := range map[string]struct {
+		answers []answer
+		ok      bool
+	}{
+		"waits":               {[]answer{wait, wait, good}, true},
+		"survives a drop":     {[]answer{wait, drop, good}, true},
+		"stops when refused":  {[]answer{{429, `{"error":"full"}`}, good}, false},
+		"needs a certificate": {[]answer{{200, `{"chain":""}`}, good}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var bodies []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				a := c.answers[len(bodies)]
+				bodies = append(bodies, string(b))
+				if a.status == 0 {
+					panic(http.ErrAbortHandler)
+				}
+				w.WriteHeader(a.status)
+				_, _ = w.Write([]byte(a.body))
+			}))
+			defer srv.Close()
+			chain, err := requestShared(context.Background(), srv.Client(), srv.URL, []byte("csr"), time.Millisecond)
+			if (err == nil) != c.ok || c.ok && (len(chain) != 1 || len(bodies) != len(c.answers)) {
+				t.Fatal(chain, err, len(bodies))
+			}
+			for _, b := range bodies {
+				if b != `{"csr":"Y3Ny"}` {
+					t.Fatal("the request changed between polls:", b)
+				}
+			}
+		})
 	}
 }
 

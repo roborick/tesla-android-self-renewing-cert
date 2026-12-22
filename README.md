@@ -14,8 +14,9 @@ not stop working when the one built into a release expires.
 
 | Fix | Detail |
 | --- | --- |
-| Certificate | Obtained and renewed on the Pi through Let's Encrypt, for a free address that needs no account |
+| Certificate | The Pi gets and renews its own certificate for `car.dashperch.com`, with no account needed |
 | Frozen video | The page recovers after a video decoder error |
+| Late sound | Browser sound catches up after a stall instead of staying behind the picture |
 | Security | Other web sites open in the car can no longer change settings, send touches or watch the screen. The touch, video, sound and GPS services can only be reached through the web server |
 | Settings service | No crash when hardware details cannot be read; no display restart when nothing changed |
 | Touch service | No crash when the touch device cannot be opened |
@@ -41,47 +42,47 @@ network as the Pi.
 ```sh
 adb connect <Pi address>
 tools/certd-install.sh check     # changes no files; stops if this is not stock 2026.22.1
-tools/certd-install.sh install   # prints your Pi's own address
+tools/certd-install.sh install   # asks you to agree to the certificate terms
 adb reboot
 ```
 
    The first time, `install` may ask for a restart before it changes anything. Restart, connect
    `adb` again and run `install` once more.
 3. Leave the Pi online for 5 minutes, then run `tools/certd-install.sh status`. It should
-   say `issued by` Let's Encrypt.
+   say `car.dashperch.com: issued by`, followed by an expiry date in the future.
 4. Turn **ADB over network** or **Wireless debugging** off again. While it is on, others on the same network may be
    able to control the Pi.
 5. Open it in the car as described below.
 
 ## Open it in the car
 
-You do not need to know or remember your Pi's address.
-
 1. Connect the car to the Pi's own Wi-Fi.
-2. In the car's browser, type **`http://device.teslaandroid.com`**. Type the `http://` part
-   too: with `https://` you still get the expired certificate warning.
-3. The Pi sends you to its own address, such as `https://k7m2pq.dashperch.com`.
-4. Bookmark that page and use the bookmark from then on.
+2. In the car's browser, open **`https://car.dashperch.com`** and bookmark it.
 
-Every Pi has a different address. `install` prints yours when it sets it up.
-
-If step 2 does not take you there:
+The address is the same for everyone and opens the Pi whose Wi-Fi you are on. If it does not
+open:
 
 - The Pi may not have its certificate yet. It needs internet to get the first one; check with
   `tools/certd-install.sh status`.
 - The car may not be on the Pi's Wi-Fi. The address does not work from other networks, such as
   your home Wi-Fi.
 
-The free address comes from a small service run by this fork's maintainer
-([source](services/names/worker.js)). It stores the random name, a hash of the Pi's access
-token, dates, and a one-way code made from your internet address to limit abuse. It never
-receives your certificate's private key, your screen or your traffic. As with any address on
-someone else's domain, you are trusting its owner, who controls where the name points. Use
-your own domain if you prefer not to. Certificate names are listed in public logs. If the
-service ever stops, your certificate will no longer renew.
+## Certificates and trust
+
+Certificates come from Google Trust Services through a small service run by this fork's
+maintainer ([source](services/names/worker.js)). Each Pi makes its own private key and never
+sends it; the service only passes on the Pi's signing request. It keeps that request's hash,
+the certificate, dates, and a one-way code made from your internet address to limit abuse,
+for about a week. It never receives your screen or your traffic. If the service ever stops,
+your certificate will no longer renew.
+
+**Because the address is shared, anyone who installs this can get a certificate for it.** To
+use that against you, they would have to be on your Pi's Wi-Fi, or get your car to join a
+fake copy of it. Use a strong Wi-Fi password, or your own address if you prefer not to share.
 
 To use a DuckDNS name or your own domain instead, see [services/certd](services/certd/README.md).
-To update, download this repository again and run `install` again; your address is kept.
+To update, download this repository again and run `install` again. A DuckDNS name or your own
+domain is kept; an older random `dashperch.com` address becomes `car.dashperch.com`.
 To go back: `tools/certd-install.sh uninstall`, then reboot.
 
 ## Report a result
