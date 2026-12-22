@@ -20,7 +20,8 @@ shared=/vendor/tesla-android/lighttpd/www-default/beta/js/core/shared.js
 www=/vendor/tesla-android/lighttpd/www-default
 die() { echo "error: $*" >&2; exit 1; }
 sh_() { adb shell "$1" < /dev/null; }
-hash_of() { shasum -a 256 | cut -d' ' -f1; }
+hash_of() { if command -v sha256sum > /dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
+dev_hash() { sh_ "sha256sum $1 2>/dev/null" | cut -d' ' -f1; }
 # device path : file in this repo : sha256 in upstream 2026.22.1, the only version supported
 files=("$rc:init/init.tesla-android.rc:25653554362924ed58bcdb6fd3bed87fafaadbbec2d8f7d1b7f34ec57154192d"
   "$conf:services/lighttpd/lighttpd.conf:9af1bebecf92d9ed0ac7f5ddec54b76fa27679afb76e32cfd2e835ca89e52c9a"
@@ -30,7 +31,7 @@ files=("$rc:init/init.tesla-android.rc:25653554362924ed58bcdb6fd3bed87fafaadbbec
 programs=(tesla-android-configuration-manager tesla-android-virtual-touchscreen)
 
 connect() {
-  adb get-state > /dev/null 2>&1 || die "no Pi found by adb"
+  adb get-state > /dev/null 2>&1 || die "adb needs exactly one connected Pi; see: adb devices"
   adb root > /dev/null; adb wait-for-device
   [ "$(sh_ 'id -u' | tr -d '\r')" = 0 ] || die "adb is not root on this image"
 }
@@ -39,15 +40,18 @@ check() {
   local f d src sum dev p
   for f in "${files[@]}"; do
     IFS=: read -r d src sum <<< "$f"
-    dev=$(sh_ "sha256sum $d" | cut -d' ' -f1)
+    dev=$(dev_hash "$d")
     if [ "$dev" = "$sum" ]; then echo "stock    $d"
     elif [ "$dev" = "$(hash_of < "$repo/$src")" ]; then echo "patched  $d"
+    elif [ "$(dev_hash "$backup/$(basename "$d")")" = "$sum" ]; then echo "older    $d"
     else die "$d is neither the 2026.22.1 file nor ours; not touching it"; fi
   done
   for p in "${programs[@]}"; do
     sh_ "[ -x /system/bin/$p ]" || die "/system/bin/$p is missing; is this Tesla Android?"
   done
 }
+# Copy a stock file aside once. The rename means a power cut cannot leave half a backup.
+keep() { sh_ "[ -f $2 ] || { cp $1 $2.tmp && sync && mv $2.tmp $2; }" || die "could not back up $1"; }
 writable() {
   local t='touch /vendor/.rw /system/bin/.rw && rm /vendor/.rw /system/bin/.rw'
   sh_ "$t" > /dev/null 2>&1 && return
@@ -84,13 +88,14 @@ case "${1:-}" in
     sh_ "/vendor/bin/tesla-android-certd prepare" || die "certd does not run on this Pi; nothing else was changed"
     for f in "${files[@]}"; do
       IFS=: read -r d src sum <<< "$f"; b=$backup/$(basename "$d")
-      sh_ "[ -f $b ] || cp $d $b"
+      keep "$d" "$b"
+      [ "$(dev_hash "$b")" = "$sum" ] || die "the backup $b is not the stock file; not going further"
       adb push "$repo/$src" "$d" > /dev/null
       sh_ "chmod 644 $d"
     done
     # A running program cannot be overwritten, so replace it by name.
     for p in "${programs[@]}"; do
-      sh_ "[ -f $backup/$p ] || cp /system/bin/$p $backup/$p"
+      keep "/system/bin/$p" "$backup/$p"
       adb push "$repo/services/companions/prebuilt/$p" "/system/bin/$p.new" > /dev/null
       sh_ "chmod 755 /system/bin/$p.new && chown root:shell /system/bin/$p.new && mv /system/bin/$p.new /system/bin/$p"
     done
@@ -108,13 +113,21 @@ case "${1:-}" in
     connect
     sh_ "/vendor/bin/tesla-android-certd status; echo web server: \$(getprop init.svc.lighttpd); date; tail -n 15 $state/certd.log" ;;
   uninstall)
-    connect; writable
+    connect
     for f in "${files[@]}"; do
-      d=${f%%:*}; b=$backup/$(basename "$d")
-      sh_ "[ ! -f $b ] || { cp $b $d && chmod 644 $d; }"
+      IFS=: read -r d src sum <<< "$f"
+      [ "$(dev_hash "$backup/$(basename "$d")")" = "$sum" ] || die "no good backup of $d; nothing was changed"
     done
     for p in "${programs[@]}"; do
-      sh_ "[ ! -f $backup/$p ] || { cp $backup/$p /system/bin/$p.new && chmod 755 /system/bin/$p.new && chown root:shell /system/bin/$p.new && mv /system/bin/$p.new /system/bin/$p; }"
+      sh_ "[ -s $backup/$p ]" || die "no backup of $p; nothing was changed"
+    done
+    writable
+    for f in "${files[@]}"; do
+      d=${f%%:*}; b=$backup/$(basename "$d")
+      sh_ "cp $b $d && chmod 644 $d" || die "could not restore $d; run uninstall again"
+    done
+    for p in "${programs[@]}"; do
+      sh_ "cp $backup/$p /system/bin/$p.new && chmod 755 /system/bin/$p.new && chown root:shell /system/bin/$p.new && mv /system/bin/$p.new /system/bin/$p" || die "could not restore $p; run uninstall again"
     done
     sh_ "rm -f /vendor/bin/tesla-android-certd; rm -rf $state; sync"
     echo "Stock files restored. Reboot the Pi." ;;

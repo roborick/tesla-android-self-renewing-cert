@@ -100,6 +100,14 @@ test('limits hold, also for parallel requests', async () => {
   assert.equal(ok, 30)
 })
 
+test('one IPv6 network counts as one address', async () => {
+  const status = async (ip) => (await call('POST', '/v1/names', { ip })).status
+  for (const ip of ['2001:db8:1:2::1', '2001:db8:1:2:ffff::9', '2001:0db8:1:2:3:4:5:6']) assert.equal(await status(ip), 201)
+  assert.equal(await status('2001:db8:1:2:abcd::7'), 429)
+  assert.equal(await status('2001:db8:1:3::1'), 201)
+  assert.equal(await status('2001:db8::1'), 201)
+})
+
 test('stores neither tokens nor addresses, and hides internal errors', async () => {
   const { token } = await signUp('9.8.7.6')
   const dump = JSON.stringify(sql.prepare('SELECT * FROM names').all())

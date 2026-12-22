@@ -1680,7 +1680,7 @@ int ws_socket(struct ws_events *evs, uint16_t port, int thread_loop,
 
 	/* Prepare the sockaddr_in structure. */
 	server.sin_family = AF_INET;
-	server.sin_addr.s_addr = INADDR_ANY;
+	server.sin_addr.s_addr = htonl(INADDR_LOOPBACK); /* only lighttpd, on this device, may connect */
 	server.sin_port = htons(port);
 
 	/* Bind. */

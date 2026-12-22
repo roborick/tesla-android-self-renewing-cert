@@ -14,7 +14,7 @@ not stop working when the one built into a release expires.
 | --- | --- |
 | Certificate | Obtained and renewed on the Pi through Let's Encrypt, for a free address that needs no account |
 | Frozen video | The page recovers after a video decoder error |
-| Security | Other web sites open in the car can no longer change settings, send touches or watch the screen |
+| Security | Other web sites open in the car can no longer change settings, send touches or watch the screen. The touch, video, sound and GPS services can only be reached through the web server |
 | Settings service | No crash when hardware details cannot be read; no display restart when nothing changed |
 | Touch service | No crash when the touch device cannot be opened |
 
@@ -42,26 +42,33 @@ adb reboot
 
 3. Leave the Pi online for 5 minutes, then run `tools/certd-install.sh status`. It should
    say `issued by` Let's Encrypt.
-4. In the car, join the Pi's Wi-Fi and open the address you were given, such as
+4. Turn **ADB over network** off again. While it is on, others on the same network may be
+   able to control the Pi.
+5. In the car, join the Pi's Wi-Fi and open the address you were given, such as
    `https://k7m2pq.dashperch.com`. Opening `http://device.teslaandroid.com` also takes you
    there. Bookmark it.
 
 The free address comes from a small service run by this fork's maintainer
 ([source](services/names/worker.js)). It stores the random name, a hash of the Pi's access
 token, dates, and a one-way code made from your internet address to limit abuse. It never
-receives your certificate's private key, and it cannot see what you do. Certificate names are
-listed in public logs. If the service ever stops, your certificate will no longer renew.
+receives your certificate's private key, your screen or your traffic. As with any address on
+someone else's domain, you are trusting its owner, who controls where the name points. Use
+your own domain if you prefer not to. Certificate names are listed in public logs. If the
+service ever stops, your certificate will no longer renew.
 
 To use a DuckDNS name or your own domain instead, see [services/certd](services/certd/README.md).
+To update, download this repository again and run `install` again; your address is kept.
 To go back: `tools/certd-install.sh uninstall`, then reboot.
 
 ## Report a result
 
 Please [open an issue](../../issues/new/choose) whether it worked or not. Never post
-access tokens.
+access tokens. Report security problems [privately](SECURITY.md).
 
 ## Licence
 
 The Tesla Android project [publishes its software](https://github.com/tesla-android/android-raspberry-pi)
-under the GPL-3.0, and the changes here are under the same licence. Bundled third-party code
-keeps its own notices. Source for every program added here is in this repository.
+under the [GPL-3.0](LICENSE), and the changes here are under the same licence. Third-party
+files that came with the original project, such as `AutoKit.apk`, keep their own terms.
+Source for every program added here is in this repository, and automated checks confirm that
+the ready-made `tesla-android-certd` matches it.
