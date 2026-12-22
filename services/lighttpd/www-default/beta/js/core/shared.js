@@ -52,13 +52,15 @@
   };
 
   TAHtml.createFlavor = function createFlavor() {
+    const domain =
+      window.location.hostname === "localhost" ? "device.teslaandroid.com" : window.location.hostname;
     return {
-      domain: "device.teslaandroid.com",
-      apiBaseUrl: "https://device.teslaandroid.com/api",
-      audioWebSocket: "wss://device.teslaandroid.com/sockets/audio",
-      displayWebSocket: "wss://device.teslaandroid.com/sockets/display",
-      gpsWebSocket: "wss://device.teslaandroid.com/sockets/gps",
-      touchscreenWebSocket: "wss://device.teslaandroid.com/sockets/touchscreen",
+      domain,
+      apiBaseUrl: `https://${domain}/api`,
+      audioWebSocket: `wss://${domain}/sockets/audio`,
+      displayWebSocket: `wss://${domain}/sockets/display`,
+      gpsWebSocket: `wss://${domain}/sockets/gps`,
+      touchscreenWebSocket: `wss://${domain}/sockets/touchscreen`,
     };
   };
 

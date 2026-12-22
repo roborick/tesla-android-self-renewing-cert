@@ -21,6 +21,12 @@ service preinstall /system/bin/sh /vendor/etc/preinstall.sh
      disabled
      oneshot
 
+service tesla-android-certd /vendor/bin/tesla-android-certd run
+     user root
+     group root
+     seclabel u:r:init:s0
+     disabled
+
 service lighttpd /vendor/bin/lighttpd -f /vendor/tesla-android/lighttpd/lighttpd.conf -D
      user root
      group root
@@ -81,6 +87,10 @@ on property:sys.boot_completed=1
     write /proc/sys/net/ipv4/tcp_wmem "4096 65536 8388608"
     write /proc/sys/net/ipv4/tcp_moderate_rcvbuf 1
     write /proc/sys/net/ipv4/tcp_window_scaling 1
+    # Before the configuration manager, which starts the hotspot and its DNS server.
+    # exec waits for the command to finish; start would not.
+    exec u:r:init:s0 root root -- /vendor/bin/tesla-android-certd prepare
+    mount none /data/vendor/tesla-android/certd/hosts /system/etc/hosts bind
     start updateBootFiles
     start usbmuxd
     start tesla-android-configuration-manager
@@ -90,4 +100,5 @@ on property:sys.boot_completed=1
     start tesla-android-virtual-gnss
     start tesla-android-audio-relay
     start lighttpd
+    start tesla-android-certd
     start preinstall

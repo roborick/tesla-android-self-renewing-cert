@@ -203,11 +203,8 @@ PRODUCT_CHARACTERISTICS := tablet
 
 PRODUCT_COPY_FILES += \
      $(LOCAL_PATH)/services/lighttpd/lighttpd:$(TARGET_COPY_OUT_VENDOR)/bin/lighttpd \
+     $(LOCAL_PATH)/services/certd/prebuilt/tesla-android-certd:$(TARGET_COPY_OUT_VENDOR)/bin/tesla-android-certd \
      $(LOCAL_PATH)/services/lighttpd/lighttpd.conf:$(TARGET_COPY_OUT_VENDOR)/tesla-android/lighttpd/lighttpd.conf \
-     $(LOCAL_PATH)/services/lighttpd/certificates/device.teslaandroid.com/fullchain.pem:$(TARGET_COPY_OUT_VENDOR)/tesla-android/lighttpd/certificates/device.teslaandroid.com/fullchain.pem \
-     $(LOCAL_PATH)/services/lighttpd/certificates/device.teslaandroid.com/privkey.pem:$(TARGET_COPY_OUT_VENDOR)/tesla-android/lighttpd/certificates/device.teslaandroid.com/privkey.pem \
-     $(LOCAL_PATH)/services/lighttpd/certificates/fullscreen.device.teslaandroid.com/fullchain.pem:$(TARGET_COPY_OUT_VENDOR)/tesla-android/lighttpd/certificates/fullscreen.device.teslaandroid.com/fullchain.pem \
-     $(LOCAL_PATH)/services/lighttpd/certificates/fullscreen.device.teslaandroid.com/privkey.pem:$(TARGET_COPY_OUT_VENDOR)/tesla-android/lighttpd/certificates/fullscreen.device.teslaandroid.com/privkey.pem \
      $(LOCAL_PATH)/services/lighttpd/www-default/Decoder.js:$(TARGET_COPY_OUT_VENDOR)/tesla-android/lighttpd/www-default/Decoder.js \
      $(LOCAL_PATH)/services/lighttpd/www-default/YUVCanvas.js:$(TARGET_COPY_OUT_VENDOR)/tesla-android/lighttpd/www-default/YUVCanvas.js \
      $(LOCAL_PATH)/services/lighttpd/www-default/android.html:$(TARGET_COPY_OUT_VENDOR)/tesla-android/lighttpd/www-default/android.html \

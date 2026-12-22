@@ -1,0 +1,4 @@
+/certd
+*.pem
+*.token
+config.json

@@ -117,6 +117,8 @@ function headerMagic(dat) {
             config.codec += h;
         }
         sps = dat;
+        // A decoder that hit an error is closed for good; start a new one.
+        if (decoder.state === 'closed') decoder = createDecoder();
         decoder.configure(config);
 
         return;
@@ -162,16 +164,10 @@ function handleMessage(dat) {
     }
 
     if (pendingFrames.length > MAX_BUFFER_SIZE) {
-        let foundIframe = false;
-        while (!foundIframe && pendingFrames.length > 0) {
-            let frame = pendingFrames.shift();
-            if (frame.type === 'key') {
-                foundIframe = true;
-                pendingFrames.unshift(frame);
-            } else {
-                skippedFrames++;
-            }
-            frame.close();
+        // These are decoded frames, so any of them can be dropped. Keep the newest.
+        while (pendingFrames.length > 1) {
+            pendingFrames.shift().close();
+            skippedFrames++;
         }
     }
 }
@@ -245,6 +241,18 @@ function createShader(gl, type, source) {
     gl.deleteShader(shader);
 }
 
+function createDecoder() {
+    return new VideoDecoder({
+        output: (frame) => {
+            pendingFrames.push(frame);
+            if (underflow) {
+                renderFrame();
+            }
+        },
+        error: e => self.postMessage({ error: String(e), closed: true }),
+    });
+}
+
 self.onmessage = function (event) {
     if (event.data.canvas && event.data.displayWidth && event.data.displayHeight) {
         const offscreenCanvas = event.data.canvas;
@@ -261,15 +269,7 @@ self.onmessage = function (event) {
         }
 
         initializeGL(gl);
-        decoder = new VideoDecoder({
-            output: (frame) => {
-                pendingFrames.push(frame);
-                if (underflow) {
-                    renderFrame();
-                }
-            },
-            error: e => self.postMessage({ error: e }),
-        });
+        decoder = createDecoder();
     } else if (event.data.h264Data) {
         handleMessage(event.data.h264Data);
     }

@@ -13,9 +13,20 @@ const offscreenCanvas = canvas.transferControlToOffscreen();
 worker.postMessage({ canvas: offscreenCanvas, displayWidth: displayWidth, displayHeight: displayHeight, windowWidth: window.innerWidth, windowHeight: window.innerHeight }, [offscreenCanvas]);
 
 worker.onmessage = function (event) {
-  const stats = event.data;
-  updateStatsDisplay(stats);
+  if (event.data.error) {
+    if (event.data.closed) requestKeyframe();
+    return;
+  }
+  updateStatsDisplay(event.data);
 };
+
+// The Pi sends a fresh keyframe to every new connection, which restarts decoding.
+let lastReconnect = 0;
+function requestKeyframe() {
+  const wait = Math.max(0, lastReconnect + 2000 - Date.now());
+  lastReconnect = Date.now() + wait;
+  setTimeout(() => displaySocket.refresh(), wait);
+}
 
 function updateStatsDisplay(stats) {
 
