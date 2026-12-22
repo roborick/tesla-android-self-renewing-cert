@@ -5,8 +5,10 @@ not affiliated with the Tesla Android project or Tesla. It gives a Raspberry Pi 
 **Tesla Android 2026.22.1** a certificate that renews itself, so the car's browser does
 not stop working when the one built into a release expires.
 
-> **Not yet tested on a real Pi or in a car.** It passes automated tests and an Android 14
-> emulator. Back up your SD card first, and never test while driving.
+> **Tested on one real device so far, and not yet in a car.** It installs and gets its
+> certificate on a ready-made Compute Module 4 box running 2026.22.1. A regular Pi 4 and
+> automatic renewal on a device are untested. Back up your SD card first, and never test
+> while driving.
 
 ## What it changes
 
@@ -30,7 +32,10 @@ You need a computer with `adb` and `bash` (on Windows, use WSL or Git Bash), on 
 network as the Pi.
 
 1. On the Pi, open **Settings > About**, tap **Build number** seven times, then turn on
-   **USB debugging** and, if shown, **ADB over network** in **Developer options**.
+   **USB debugging** and **ADB over network** in **Developer options**. If there is no **ADB
+   over network**, turn on **Wireless debugging**, tap **Pair device with pairing code**, and
+   run `adb pair` with the address and code shown. Then use the address and port on the
+   Wireless debugging screen below.
 2. Download this repository, open a terminal in it, and run:
 
 ```sh
@@ -40,9 +45,11 @@ tools/certd-install.sh install   # prints your Pi's own address
 adb reboot
 ```
 
+   The first time, `install` may ask for a restart before it changes anything. Restart, connect
+   `adb` again and run `install` once more.
 3. Leave the Pi online for 5 minutes, then run `tools/certd-install.sh status`. It should
    say `issued by` Let's Encrypt.
-4. Turn **ADB over network** off again. While it is on, others on the same network may be
+4. Turn **ADB over network** or **Wireless debugging** off again. While it is on, others on the same network may be
    able to control the Pi.
 5. In the car, join the Pi's Wi-Fi and open the address you were given, such as
    `https://k7m2pq.dashperch.com`. Opening `http://device.teslaandroid.com` also takes you

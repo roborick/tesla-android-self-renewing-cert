@@ -28,4 +28,4 @@ jobs:
           node-version: 24
       - run: node --test services/names/worker.test.mjs services/lighttpd/tests/webcodecs-recovery.test.js
       - run: services/certd/integration/run.sh
-      - run: shellcheck -S warning tools/certd-install.sh
+      - run: shellcheck -S warning tools/certd-install.sh && shellcheck -s sh -S warning tools/certd-remount.sh
