@@ -20,7 +20,7 @@ jobs:
         working-directory: services/certd
       - name: The ready-made program matches its source
         run: |
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -buildid=" -o /tmp/certd .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o /tmp/certd .
           cmp /tmp/certd prebuilt/tesla-android-certd
         working-directory: services/certd
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4

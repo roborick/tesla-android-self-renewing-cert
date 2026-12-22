@@ -47,4 +47,4 @@ Files are in `/data/vendor/tesla-android/certd`: `config.json`, `dns.token`,
 
 - `go test ./...`
 - `integration/run.sh`: a real ACME server (Pebble) plus this repo's lighttpd config
-- `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -buildid=" -o prebuilt/tesla-android-certd .`
+- `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o prebuilt/tesla-android-certd .`
