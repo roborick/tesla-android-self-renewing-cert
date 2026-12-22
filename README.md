@@ -51,9 +51,26 @@ adb reboot
    say `issued by` Let's Encrypt.
 4. Turn **ADB over network** or **Wireless debugging** off again. While it is on, others on the same network may be
    able to control the Pi.
-5. In the car, join the Pi's Wi-Fi and open the address you were given, such as
-   `https://k7m2pq.dashperch.com`. Opening `http://device.teslaandroid.com` also takes you
-   there. Bookmark it.
+5. Open it in the car as described below.
+
+## Open it in the car
+
+You do not need to know or remember your Pi's address.
+
+1. Connect the car to the Pi's own Wi-Fi.
+2. In the car's browser, type **`http://device.teslaandroid.com`**. Type the `http://` part
+   too: with `https://` you still get the expired certificate warning.
+3. The Pi sends you to its own address, such as `https://k7m2pq.dashperch.com`.
+4. Bookmark that page and use the bookmark from then on.
+
+Every Pi has a different address. `install` prints yours when it sets it up.
+
+If step 2 does not take you there:
+
+- The Pi may not have its certificate yet. It needs internet to get the first one; check with
+  `tools/certd-install.sh status`.
+- The car may not be on the Pi's Wi-Fi. The address does not work from other networks, such as
+  your home Wi-Fi.
 
 The free address comes from a small service run by this fork's maintainer
 ([source](services/names/worker.js)). It stores the random name, a hash of the Pi's access
