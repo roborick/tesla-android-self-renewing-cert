@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -18,9 +20,12 @@ import (
 const (
 	perchSuffix = ".dashperch.com"
 	perchAPI    = "https://api.dashperch.com"
+	// sharedDomain is the address every device answers to on its own Wi-Fi, each with
+	// its own key and certificate.
+	sharedDomain = "car.dashperch.com"
 )
 
-// dashperch uses the free name service in services/names, so the owner needs no account.
+// dashperch renews the older free <random>.dashperch.com names.
 // The service only publishes challenge records. The certificate key stays on the device.
 type dashperch struct {
 	api, domain, token string
@@ -77,42 +82,91 @@ func (p *dashperch) present(ctx context.Context, name, value string) (func(conte
 
 func (p *dashperch) settleTime() time.Duration { return 10 * time.Second }
 
-// register asks for a free name and stores it, unless a domain is already configured.
-// The token is written first: a config without its token would never work.
-func register(ctx context.Context, dir, api string) (string, error) {
-	c, err := loadConfig(dir)
-	if err == nil {
-		return c.Domain, nil
-	}
-	if !errors.Is(err, errNotConfigured) {
-		return "", err
-	}
-	hc, err := httpClient(newResolver(""), "")
+// requestShared gets a certificate for the shared address. The name service talks to the
+// certificate authority; it sees the signing request, never the key.
+func requestShared(ctx context.Context, hc *http.Client, api string, csr []byte, pause time.Duration) ([][]byte, error) {
+	body, err := json.Marshal(map[string]string{"csr": base64.RawURLEncoding.EncodeToString(csr)})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	out, err := (&dashperch{api: api, http: hc}).do(ctx, http.MethodPost, "/v1/names", struct{}{}, http.StatusCreated)
+	failures := 0
+	for {
+		chain, retry, err := pollShared(ctx, hc, api, body)
+		switch {
+		case err == nil && chain != nil:
+			return chain, nil
+		case err == nil:
+			failures = 0
+		case !retry || failures >= 5:
+			return nil, err
+		default:
+			failures++ // a dropped connection; the same request can be sent again
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("name service: %w", errors.Join(ctx.Err(), err))
+		case <-time.After(pause):
+		}
+	}
+}
+
+func pollShared(ctx context.Context, hc *http.Client, api string, body []byte) (chain [][]byte, retry bool, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, api+"/v1/certificates", bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return nil, false, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "tesla-android-certd")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, true, fmt.Errorf("name service: %w", err)
+	}
+	defer resp.Body.Close()
+	out, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return nil, true, fmt.Errorf("name service: %w", err)
 	}
 	var r struct {
-		Domain string `json:"domain"`
-		Token  string `json:"token"`
+		Chain string `json:"chain"`
+		Error string `json:"error"`
 	}
-	if err := json.Unmarshal(out, &r); err != nil {
-		return "", fmt.Errorf("name service: %w", err)
+	jerr := json.Unmarshal(out, &r)
+	switch resp.StatusCode {
+	case http.StatusAccepted:
+		return nil, false, nil
+	case http.StatusOK:
+	default:
+		return nil, false, fmt.Errorf("name service: HTTP %d: %q", resp.StatusCode, r.Error)
 	}
-	label, ok := strings.CutSuffix(r.Domain, perchSuffix)
-	if !ok || strings.Contains(label, ".") || !domainRE.MatchString(r.Domain) || r.Token == "" {
-		return "", errors.New("name service: unexpected answer")
+	if jerr != nil {
+		return nil, false, fmt.Errorf("name service: %w", jerr)
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	for rest := []byte(r.Chain); ; {
+		var p *pem.Block
+		if p, rest = pem.Decode(rest); p == nil {
+			break
+		}
+		if p.Type == "CERTIFICATE" {
+			chain = append(chain, p.Bytes)
+		}
+	}
+	if len(chain) == 0 {
+		return nil, false, errors.New("name service: answer has no certificate")
+	}
+	return chain, false, nil
+}
+
+// register puts the device on the shared address, unless the owner chose a domain.
+// A device with one of the older free names is moved too.
+func register(dir, api string) (string, error) {
+	c, err := loadConfig(dir)
+	if err == nil && (c.Domain == sharedDomain || !strings.HasSuffix(c.Domain, perchSuffix)) {
+		return c.Domain, nil
+	}
+	if err != nil && !errors.Is(err, errNotConfigured) {
 		return "", err
 	}
-	if err := writeAtomic(filepath.Join(dir, "dns.token"), []byte(r.Token), 0o600); err != nil {
-		return "", err
-	}
-	nc := Config{Domain: r.Domain}
+	nc := Config{Domain: sharedDomain}
 	if api != perchAPI {
 		nc.DashperchAPI = api
 	}
@@ -120,9 +174,12 @@ func register(ctx context.Context, dir, api string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
 	if err := writeAtomic(filepath.Join(dir, "config.json"), b, 0o600); err != nil {
 		return "", err
 	}
-	log.Printf("this device is now %s", r.Domain)
-	return r.Domain, nil
+	log.Printf("this device is now %s", sharedDomain)
+	return sharedDomain, nil
 }

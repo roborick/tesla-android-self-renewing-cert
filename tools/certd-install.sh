@@ -3,7 +3,7 @@
 # 2026.22.1, without reflashing. Run from a computer that can reach the Pi by adb.
 #
 #   tools/certd-install.sh check
-#   tools/certd-install.sh install                       (free address, no account needed)
+#   tools/certd-install.sh install                       (car.dashperch.com, no account needed)
 #   tools/certd-install.sh install <name>.duckdns.org
 #   tools/certd-install.sh install <domain> <cloudflare-zone-id>
 #   tools/certd-install.sh status
@@ -27,8 +27,13 @@ files=("$rc:init/init.tesla-android.rc:25653554362924ed58bcdb6fd3bed87fafaadbbec
   "$conf:services/lighttpd/lighttpd.conf:9af1bebecf92d9ed0ac7f5ddec54b76fa27679afb76e32cfd2e835ca89e52c9a"
   "$shared:services/lighttpd/www-default/beta/js/core/shared.js:afa65f552c8d261b7a24760a1d5c057e93daf5f1f136c08fa31ab55a86076bce"
   "$www/h264WebCodecs.js:services/lighttpd/www-default/h264WebCodecs.js:97c8a9ffeb0c2bc2fed42a6f7774434687334bb51a3289fd61ea4a8cf379f144"
-  "$www/h264WebCodecsWorker.js:services/lighttpd/www-default/h264WebCodecsWorker.js:c2809135d79155111ad47c120c2e6c976716da7aa9eb6fcd433929be99e1679b")
+  "$www/h264WebCodecsWorker.js:services/lighttpd/www-default/h264WebCodecsWorker.js:c2809135d79155111ad47c120c2e6c976716da7aa9eb6fcd433929be99e1679b"
+  "$www/audioplayback.js:services/lighttpd/www-default/audioplayback.js:783c226c67f1fc147e1a3746044187e38730da40dcb40a6f770a7d57f278331f"
+  "$www/beta/js/audio/audioplayback.js:services/lighttpd/www-default/beta/js/audio/audioplayback.js:81d4b2af32c2e327d122df59648c3604ed7d6f997acf35176690095f60aa081d")
 programs=(tesla-android-configuration-manager tesla-android-virtual-touchscreen)
+
+# Where the stock copy of a file is kept. Two files are both called audioplayback.js.
+saved() { case "$1" in */beta/js/audio/*) echo "$backup/beta_js_audio_${1##*/}" ;; *) echo "$backup/${1##*/}" ;; esac; }
 
 connect() {
   adb get-state > /dev/null 2>&1 || die "adb needs exactly one connected Pi; see: adb devices"
@@ -43,7 +48,7 @@ check() {
     dev=$(dev_hash "$d")
     if [ "$dev" = "$sum" ]; then echo "stock    $d"
     elif [ "$dev" = "$(hash_of < "$repo/$src")" ]; then echo "patched  $d"
-    elif [ "$(dev_hash "$backup/$(basename "$d")")" = "$sum" ]; then echo "older    $d"
+    elif [ "$(dev_hash "$(saved "$d")")" = "$sum" ]; then echo "older    $d"
     else die "$d is neither the 2026.22.1 file nor ours; not touching it"; fi
   done
   for p in "${programs[@]}"; do
@@ -52,19 +57,52 @@ check() {
 }
 # Copy a stock file aside once. The rename means a power cut cannot leave half a backup.
 keep() { sh_ "[ -f $2 ] || { cp $1 $2.tmp && sync && mv $2.tmp $2; }" || die "could not back up $1"; }
+# Unlocking can take two minutes and can drop the adb connection, so it runs on the Pi by itself
+# and this side only asks for the result.
+unlock() {
+  local serial r="" t=/data/local/tmp/certd-remount
+  serial=$(adb get-serialno)
+  adb push "$repo/tools/certd-remount.sh" $t.sh > /dev/null
+  echo "Unlocking the system files. This can take a few minutes; leave the Pi on."
+  sh_ "rm -f $t.rc $t.log; setsid sh -c 'sh $t.sh > $t.log 2>&1; echo \$? > $t.rc' < /dev/null > /dev/null 2>&1 &"
+  for _ in $(seq 1 75); do
+    sleep 4
+    [[ "$serial" != *:* ]] || adb connect "$serial" > /dev/null 2>&1 || true
+    r=$(sh_ "cat $t.rc 2> /dev/null" 2> /dev/null | tr -d '\r') || true
+    [ -z "$r" ] || break
+  done
+  [ -n "$r" ] || { echo "no answer from the Pi after 5 minutes"; return 1; }
+  connect
+  sh_ "cat $t.log; rm -f $t.sh $t.log $t.rc"
+  [ "$r" = 0 ]
+}
 writable() {
   local t='touch /vendor/.rw /system/bin/.rw && rm /vendor/.rw /system/bin/.rw'
   sh_ "$t" > /dev/null 2>&1 && return
   # After a reboot the writable layer is there, but locked.
   sh_ "grep -q '^overlay /vendor ' /proc/mounts && mount -o remount,rw /vendor && mount -o remount,rw /system" > /dev/null 2>&1 || true
   sh_ "$t" > /dev/null 2>&1 && return
-  adb push "$repo/tools/certd-remount.sh" /data/local/tmp/certd-remount.sh > /dev/null
-  sh_ "sh /data/local/tmp/certd-remount.sh; r=\$?; rm -f /data/local/tmp/certd-remount.sh; exit \$r" ||
-    die "could not make /vendor and /system writable; nothing was changed"
+  unlock || die "could not make /vendor and /system writable; nothing was changed"
   sh_ "$t" > /dev/null 2>&1 && return
   echo "The Pi has to restart once before anything can be installed: adb reboot"
   echo "Then connect adb again (wireless debugging may need switching on again) and repeat this command."
   exit 3
+}
+# The certificate authority's rules for certificates requested on someone's behalf.
+accept() {
+  cat << 'NOTICE'
+This Pi will use https://car.dashperch.com, an address shared by everyone who installs this.
+By continuing you agree that:
+  - the fork's maintainer may request a certificate for this Pi from Google Trust Services;
+  - you will follow the certificate terms: https://pki.goog/GTS-SA.pdf
+    (keep the private key on this Pi, and use it only for this Pi's own web page);
+  - it is for a media screen, never for anything that affects driving or safety.
+Anyone who installs this can get a certificate for the shared address. Use a strong Wi-Fi
+password, or install with your own domain instead.
+NOTICE
+  local answer=""
+  read -rp "Type yes to agree: " answer || true
+  [ "$answer" = yes ] || die "not agreed; nothing was changed"
 }
 case "${1:-}" in
   check) check ;;
@@ -72,7 +110,7 @@ case "${1:-}" in
     config=""
     if [ -n "${2:-}" ]; then
       [[ "$2" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "give a lower-case domain, such as car.example.com"
-      [[ "$2" != *.dashperch.com ]] || die "to get or keep a free address, run install without a name"
+      [[ "$2" != *.dashperch.com ]] || die "to use the free address, run install without a name"
       config=$(printf '{"domain":"%s"}' "$2"); ask="DuckDNS token"
     fi
     if [ -n "$config" ] && [[ "$2" != *.duckdns.org ]]; then
@@ -80,7 +118,11 @@ case "${1:-}" in
       config=$(printf '{"domain":"%s","cloudflare_zone_id":"%s"}' "$2" "$3")
       ask="Cloudflare API token (Zone > DNS > Edit, this zone only)"
     fi
-    check; writable
+    check
+    # A Pi that already has its owner's domain keeps it.
+    own=$(sh_ "cat $state/config.json 2> /dev/null" | grep -o '"domain": *"[^"]*"' | grep -v 'dashperch\.com"') || true
+    [ -n "$config$own" ] || accept
+    writable
     if [ -n "$config" ]; then
       read -rsp "$ask: " token; echo
       [ -n "$token" ] || die "no token"
@@ -94,7 +136,7 @@ case "${1:-}" in
     sh_ 'chmod 755 /vendor/bin/tesla-android-certd'
     sh_ "/vendor/bin/tesla-android-certd prepare" || die "certd does not run on this Pi; nothing else was changed"
     for f in "${files[@]}"; do
-      IFS=: read -r d src sum <<< "$f"; b=$backup/$(basename "$d")
+      IFS=: read -r d src sum <<< "$f"; b=$(saved "$d")
       keep "$d" "$b"
       [ "$(dev_hash "$b")" = "$sum" ] || die "the backup $b is not the stock file; not going further"
       adb push "$repo/$src" "$d" > /dev/null
@@ -107,12 +149,12 @@ case "${1:-}" in
       sh_ "chmod 755 /system/bin/$p.new && chown root:shell /system/bin/$p.new && mv /system/bin/$p.new /system/bin/$p"
     done
     sh_ sync
-    # Without a domain the Pi asks for a free one. If it is offline now, it asks again after the reboot.
+    # Without a domain the Pi uses the shared address. It gets its certificate after the reboot.
     if [ -z "$config" ]; then
       if name=$(sh_ "/vendor/bin/tesla-android-certd register"); then
-        echo "Your Pi's address: https://$(tr -d '\r' <<< "$name")"
+        echo "Address: https://$(tr -d '\r' <<< "$name")"
       else
-        echo "No free address yet; the reason is above. The Pi asks again after the reboot."
+        echo "The address could not be set; the reason is above. The Pi tries again after the reboot."
       fi
     fi
     echo "Installed. Reboot the Pi with internet connected, wait 5 minutes, then run: $0 status" ;;
@@ -123,14 +165,16 @@ case "${1:-}" in
     connect
     for f in "${files[@]}"; do
       IFS=: read -r d src sum <<< "$f"
-      [ "$(dev_hash "$backup/$(basename "$d")")" = "$sum" ] || die "no good backup of $d; nothing was changed"
+      [ "$(dev_hash "$d")" = "$sum" ] || [ "$(dev_hash "$(saved "$d")")" = "$sum" ] ||
+        die "no good backup of $d; nothing was changed"
     done
     for p in "${programs[@]}"; do
       sh_ "[ -s $backup/$p ]" || die "no backup of $p; nothing was changed"
     done
     writable
     for f in "${files[@]}"; do
-      d=${f%%:*}; b=$backup/$(basename "$d")
+      IFS=: read -r d src sum <<< "$f"; b=$(saved "$d")
+      [ "$(dev_hash "$d")" != "$sum" ] || continue
       sh_ "cp $b $d && chmod 644 $d" || die "could not restore $d; run uninstall again"
     done
     for p in "${programs[@]}"; do

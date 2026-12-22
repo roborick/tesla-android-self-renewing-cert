@@ -4,7 +4,7 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
 net="certd-it"
-all="it-dns it-ca it-pi"
+all="it-dns it-ca it-pi it-names"
 cleanup() { docker rm -f $all > /dev/null 2>&1 || true; docker network rm $net > /dev/null 2>&1 || true; }
 trap cleanup EXIT
 cleanup
@@ -109,4 +109,28 @@ for h in testcar.duckdns.org fullscreen.testcar.duckdns.org; do
 done
 [ "$(pi "grep DUCK /fakecf.log | grep -c 'clear=true'")" = 2 ] || fail "leftover DuckDNS records"
 ok "DuckDNS: both names serve a trusted certificate, records cleaned up"
+
+# The default: the shared address, through the real name service code.
+docker run -d --name it-names --network $net --add-host "pebble:$ca" node:24-slim sleep 3600 > /dev/null
+COPYFILE_DISABLE=1 tar -C "$repo/services" -cf - names certd/integration/names-server.mjs | docker exec -i it-names tar -C /srv -xf - 2> /dev/null
+docker cp it-ca:/test/certs/pebble.minica.pem - | docker exec -i it-names tar -C / -xf -
+nm() { docker exec -e NODE_EXTRA_CA_CERTS=/pebble.minica.pem "$@"; }
+kid=$(nm it-names node /srv/names/register.mjs https://pebble:14000/dir /key.json) || fail "name service account"
+pi_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' it-pi)
+names_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' it-names)
+nm -d it-names sh -c "node /srv/certd/integration/names-server.mjs /srv/names/worker.js /srv/names/schema.sql /key.json '$kid' https://pebble:14000/dir http://$pi_ip:8099 > /names.log 2>&1"
+pi "rm -rf $D; pkill -x lighttpd; sleep 1; $certd prepare 2> /dev/null; $start"
+[ "$(pi "$certd -names http://$names_ip:8098 register 2> /dev/null")" = car.dashperch.com ] || fail "shared address"
+pi "pkill -x lighttpd; sleep 1; $certd prepare 2> /dev/null; $start"
+pi "$certd once" || { docker exec it-names cat /names.log; fail "shared certificate request"; }
+for h in car.dashperch.com fullscreen.car.dashperch.com; do
+  [ "$(get "https://$h/api/health")" = backend ] || fail "$h does not reach the backend"
+done
+[ "$(old device.teslaandroid.com)" = "302 https://car.dashperch.com/" ] || fail "forwarding to the shared address"
+pi "[ ! -e $D/dns.token ] && [ ! -e $D/account.pem ]" || fail "the shared address left credentials on the device"
+s1=$(serial)
+pi "rm $D/current.pem; pkill -x lighttpd; sleep 1; $certd prepare 2> /dev/null; $start; $certd once" || fail "second certificate for the same address"
+[ "$(serial)" != "$s1" ] || fail "no new certificate"
+[ "$(pi "grep -c 'ADD.*dashperch' /fakecf.log")" = "$(pi "grep -c 'DEL.*dashperch' /fakecf.log")" ] || fail "leftover shared DNS records"
+ok "shared address: trusted certificate, own key, no account or token on the device"
 echo PASS

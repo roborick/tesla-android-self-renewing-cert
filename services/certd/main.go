@@ -4,7 +4,7 @@
 //	certd run       stay running: renew when needed
 //	certd once      renew now if needed, then exit
 //	certd status    print the current certificate
-//	certd register  get a free <name>.dashperch.com, unless a domain is already set
+//	certd register  use the free shared address, unless the owner set a domain
 package main
 
 import (
@@ -125,7 +125,7 @@ func main() {
 	dir := flag.String("dir", "/data/vendor/tesla-android/certd", "state directory")
 	redirect := flag.String("redirect", "/vendor/tesla-android/lighttpd/www-redirect/index.html", "redirect page template")
 	restart := flag.String("restart", "setprop ctl.restart lighttpd", "command that restarts the web server")
-	freeName := flag.Bool("free-name", false, "with run: register a free name if no domain is set")
+	freeName := flag.Bool("free-name", false, "with run: use the free shared address if no domain is set")
 	nameAPI := flag.String("names", perchAPI, "free name service")
 	flag.Parse()
 
@@ -145,8 +145,8 @@ func main() {
 		return exec.Command("sh", "-c", *restart).Run()
 	}}
 	if *freeName {
-		d.setup = func(ctx context.Context) error {
-			if _, err := register(ctx, *dir, *nameAPI); err != nil {
+		d.setup = func(context.Context) error {
+			if _, err := register(*dir, *nameAPI); err != nil {
 				return err
 			}
 			return d.restart()
@@ -163,7 +163,7 @@ func main() {
 		err = d.step(ctx)
 	case "register":
 		var domain string
-		if domain, err = register(ctx, *dir, *nameAPI); err == nil {
+		if domain, err = register(*dir, *nameAPI); err == nil {
 			fmt.Println(domain)
 		}
 	case "status":

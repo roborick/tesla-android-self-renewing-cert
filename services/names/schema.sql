@@ -16,3 +16,20 @@ CREATE TABLE IF NOT EXISTS records (
   created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS records_name ON records (name, host);
+CREATE TABLE IF NOT EXISTS certs (
+  id TEXT PRIMARY KEY,
+  who TEXT NOT NULL,
+  day INTEGER NOT NULL,
+  created INTEGER NOT NULL,
+  order_url TEXT,
+  published INTEGER,
+  chain TEXT,
+  failed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS certs_day ON certs (day);
+CREATE INDEX IF NOT EXISTS certs_who ON certs (who);
+CREATE TABLE IF NOT EXISTS txt (
+  record_id TEXT PRIMARY KEY,
+  cert TEXT NOT NULL,
+  created INTEGER NOT NULL
+);
