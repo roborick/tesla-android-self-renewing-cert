@@ -18,5 +18,9 @@ jobs:
           cache: false
       - run: go vet ./... && go test ./...
         working-directory: services/certd
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test services/names/worker.test.mjs
       - run: services/certd/integration/run.sh
       - run: bash -n tools/certd-install.sh

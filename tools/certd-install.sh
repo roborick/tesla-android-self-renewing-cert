@@ -3,6 +3,7 @@
 # 2026.22.1, without reflashing. Run from a computer that can reach the Pi by adb.
 #
 #   tools/certd-install.sh check
+#   tools/certd-install.sh install                       (free address, no account needed)
 #   tools/certd-install.sh install <name>.duckdns.org
 #   tools/certd-install.sh install <domain> <cloudflare-zone-id>
 #   tools/certd-install.sh status
@@ -57,19 +58,27 @@ writable() {
 case "${1:-}" in
   check) check ;;
   install)
-    [[ "${2:-}" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "give a lower-case domain, such as car.example.com"
-    config=$(printf '{"domain":"%s"}' "$2"); ask="DuckDNS token"
-    if [[ "$2" != *.duckdns.org ]]; then
+    config=""
+    if [ -n "${2:-}" ]; then
+      [[ "$2" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "give a lower-case domain, such as car.example.com"
+      [[ "$2" != *.dashperch.com ]] || die "to get or keep a free address, run install without a name"
+      config=$(printf '{"domain":"%s"}' "$2"); ask="DuckDNS token"
+    fi
+    if [ -n "$config" ] && [[ "$2" != *.duckdns.org ]]; then
       [[ "${3:-}" =~ ^[0-9a-f]{32}$ ]] || die "give the 32-character Cloudflare zone ID"
       config=$(printf '{"domain":"%s","cloudflare_zone_id":"%s"}' "$2" "$3")
       ask="Cloudflare API token (Zone > DNS > Edit, this zone only)"
     fi
     check; writable
-    read -rsp "$ask: " token; echo
-    [ -n "$token" ] || die "no token"
+    if [ -n "$config" ]; then
+      read -rsp "$ask: " token; echo
+      [ -n "$token" ] || die "no token"
+    fi
     sh_ "mkdir -p $state $backup && chmod 700 $state $backup"
-    printf '%s\n' "$config" | adb shell "umask 077; cat > $state/config.json"
-    printf '%s' "$token" | adb shell "umask 077; cat > $state/dns.token"
+    if [ -n "$config" ]; then
+      printf '%s\n' "$config" | adb shell "umask 077; cat > $state/config.json"
+      printf '%s' "$token" | adb shell "umask 077; cat > $state/dns.token"
+    fi
     adb push "$repo/services/certd/prebuilt/tesla-android-certd" /vendor/bin/tesla-android-certd > /dev/null
     sh_ 'chmod 755 /vendor/bin/tesla-android-certd'
     sh_ "/vendor/bin/tesla-android-certd prepare" || die "certd does not run on this Pi; nothing else was changed"
@@ -86,6 +95,14 @@ case "${1:-}" in
       sh_ "chmod 755 /system/bin/$p.new && chown root:shell /system/bin/$p.new && mv /system/bin/$p.new /system/bin/$p"
     done
     sh_ sync
+    # Without a domain the Pi asks for a free one. If it is offline now, it asks again after the reboot.
+    if [ -z "$config" ]; then
+      if name=$(sh_ "/vendor/bin/tesla-android-certd register 2>/dev/null"); then
+        echo "Your Pi's address: https://$(tr -d '\r' <<< "$name")"
+      else
+        echo "No address yet. The Pi will ask again when it is online."
+      fi
+    fi
     echo "Installed. Reboot the Pi with internet connected, wait 5 minutes, then run: $0 status" ;;
   status)
     connect

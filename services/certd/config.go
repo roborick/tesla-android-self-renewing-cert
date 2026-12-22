@@ -14,13 +14,14 @@ import (
 // own file so the config can be shown or logged without exposing it.
 type Config struct {
 	Domain        string `json:"domain"`
-	ZoneID        string `json:"cloudflare_zone_id,omitempty"` // not used for duckdns.org names
+	ZoneID        string `json:"cloudflare_zone_id,omitempty"` // only for names on Cloudflare
 	Email         string `json:"email,omitempty"`
 	ACMEDirectory string `json:"acme_directory,omitempty"`
 
 	// Overrides used by the integration test.
 	CloudflareAPI string `json:"cloudflare_api,omitempty"`
 	DuckDNSAPI    string `json:"duckdns_api,omitempty"`
+	DashperchAPI  string `json:"dashperch_api,omitempty"`
 	Resolver      string `json:"resolver,omitempty"`
 	ACMECAFile    string `json:"acme_ca_file,omitempty"`
 }
@@ -61,6 +62,10 @@ func loadConfig(dir string) (*Config, error) {
 		if strings.Contains(label, ".") {
 			return nil, errors.New("config.json: use the plain <name>.duckdns.org address")
 		}
+	} else if label, ok := strings.CutSuffix(c.Domain, perchSuffix); ok {
+		if strings.Contains(label, ".") {
+			return nil, errors.New("config.json: use the plain <name>.dashperch.com address")
+		}
 	} else if !zoneRE.MatchString(c.ZoneID) {
 		return nil, errors.New("config.json: cloudflare_zone_id must be 32 hex characters")
 	}
@@ -72,6 +77,9 @@ func loadConfig(dir string) (*Config, error) {
 	}
 	if c.DuckDNSAPI == "" {
 		c.DuckDNSAPI = duckAPI
+	}
+	if c.DashperchAPI == "" {
+		c.DashperchAPI = perchAPI
 	}
 	return c, nil
 }

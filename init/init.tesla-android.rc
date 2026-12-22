@@ -21,7 +21,7 @@ service preinstall /system/bin/sh /vendor/etc/preinstall.sh
      disabled
      oneshot
 
-service tesla-android-certd /vendor/bin/tesla-android-certd run
+service tesla-android-certd /vendor/bin/tesla-android-certd -free-name run
      user root
      group root
      seclabel u:r:init:s0

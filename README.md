@@ -12,7 +12,7 @@ not stop working when the one built into a release expires.
 
 | Fix | Detail |
 | --- | --- |
-| Certificate | Obtained and renewed on the Pi through Let's Encrypt, for a free DuckDNS name or your own domain |
+| Certificate | Obtained and renewed on the Pi through Let's Encrypt, for a free address that needs no account |
 | Frozen video | The page recovers after a video decoder error |
 | Security | Other web sites open in the car can no longer change settings, send touches or watch the screen |
 | Settings service | No crash when hardware details cannot be read; no display restart when nothing changed |
@@ -31,28 +31,34 @@ network as the Pi.
 
 1. On the Pi, open **Settings > About**, tap **Build number** seven times, then turn on
    **USB debugging** and, if shown, **ADB over network** in **Developer options**.
-2. Sign in at [duckdns.org](https://www.duckdns.org) and add a name, such as `myname`. Use
-   an account that holds no other names, because the Pi stores its token.
-3. Download this repository, open a terminal in it, and run:
+2. Download this repository, open a terminal in it, and run:
 
 ```sh
 adb connect <Pi address>
 tools/certd-install.sh check     # changes no files; stops if this is not stock 2026.22.1
-tools/certd-install.sh install myname.duckdns.org
+tools/certd-install.sh install   # prints your Pi's own address
 adb reboot
 ```
 
-4. Leave the Pi online for 5 minutes, then run `tools/certd-install.sh status`. It should
+3. Leave the Pi online for 5 minutes, then run `tools/certd-install.sh status`. It should
    say `issued by` Let's Encrypt.
-5. In the car, join the Pi's Wi-Fi and open `https://myname.duckdns.org`.
+4. In the car, join the Pi's Wi-Fi and open the address you were given, such as
+   `https://k7m2pq.dashperch.com`. Opening `http://device.teslaandroid.com` also takes you
+   there. Bookmark it.
 
-To use your own domain, see [services/certd](services/certd/README.md).
+The free address comes from a small service run by this fork's maintainer
+([source](services/names/worker.js)). It stores the random name, a hash of the Pi's access
+token, dates, and a one-way code made from your internet address to limit abuse. It never
+receives your certificate's private key, and it cannot see what you do. Certificate names are
+listed in public logs. If the service ever stops, your certificate will no longer renew.
+
+To use a DuckDNS name or your own domain instead, see [services/certd](services/certd/README.md).
 To go back: `tools/certd-install.sh uninstall`, then reboot.
 
 ## Report a result
 
-Please [open an issue](../../issues/new/choose) whether it worked or not. Never post your
-DuckDNS token.
+Please [open an issue](../../issues/new/choose) whether it worked or not. Never post
+access tokens.
 
 ## Licence
 

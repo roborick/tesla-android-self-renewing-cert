@@ -46,6 +46,8 @@ get() { pi "curl -sS --max-time 10 --cacert /root.pem --resolve '*:443:127.0.0.1
 pi "$certd prepare" 2> /dev/null
 pi "lighttpd -tt -f /vendor/tesla-android/lighttpd/lighttpd.conf && $start" || fail "web server does not start unconfigured"
 pi "curl -ksSf --resolve device.teslaandroid.com:443:127.0.0.1 https://device.teslaandroid.com/ -o /dev/null" || fail "unconfigured"
+old() { pi "curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Host: $1' http://127.0.0.1/"; }
+[ "$(old device.teslaandroid.com)" = "200 " ] || fail "the old address forwards before there is a certificate"
 ok "a fresh device starts with a placeholder certificate"
 
 dns=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' it-dns)
@@ -82,6 +84,9 @@ ok "other host names are refused"
 pi "curl -s -H 'Host: youtu.be' http://127.0.0.1/ | grep -q 'https://fullscreen.car.example.org'" || fail "redirect page"
 pi "grep -q '104.248.101.213 car.example.org fullscreen.car.example.org' $D/hosts" || fail "hosts"
 ok "the fullscreen launcher points at the new domain"
+[ "$(old device.teslaandroid.com)" = "302 https://car.example.org/" ] || fail "forwarding: $(old device.teslaandroid.com)"
+[ "$(old car.example.org)" = "200 " ] || fail "the new address forwards to itself"
+ok "the old address forwards to the new one once it has a certificate"
 [ "$(pi "grep -c ADD /fakecf.log")" = "$(pi "grep -c DEL /fakecf.log")" ] || fail "leftover DNS records"
 ok "DNS records are cleaned up"
 

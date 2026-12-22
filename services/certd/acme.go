@@ -122,6 +122,8 @@ func obtain(ctx context.Context, dir string, c *Config) error {
 	var dns dnsProvider = &cloudflare{api: c.CloudflareAPI, zone: c.ZoneID, token: token, http: dnsHTTP}
 	if label, ok := strings.CutSuffix(c.Domain, duckSuffix); ok {
 		dns = &duckdns{api: c.DuckDNSAPI, label: label, token: token, settle: 20 * time.Second, http: dnsHTTP}
+	} else if strings.HasSuffix(c.Domain, perchSuffix) {
+		dns = &dashperch{api: c.DashperchAPI, domain: c.Domain, token: token, http: dnsHTTP}
 	}
 	key, err := accountKey(dir)
 	if err != nil {

@@ -4,6 +4,7 @@
 //	certd run       stay running: renew when needed
 //	certd once      renew now if needed, then exit
 //	certd status    print the current certificate
+//	certd register  get a free <name>.dashperch.com, unless a domain is already set
 package main
 
 import (
@@ -49,16 +50,22 @@ type daemon struct {
 	now     func() time.Time
 	obtain  func(context.Context, string, *Config) error
 	restart func() error
+	setup   func(context.Context) error // optional: configure a new device
 }
 
 func (d *daemon) step(ctx context.Context) error {
-	c, err := loadConfig(d.dir)
-	if err != nil {
-		return err
-	}
 	now := d.now()
 	if now.Before(clockFloor) {
 		return errors.New("clock is not set yet")
+	}
+	c, err := loadConfig(d.dir)
+	if errors.Is(err, errNotConfigured) && d.setup != nil {
+		if err = d.setup(ctx); err == nil {
+			c, err = loadConfig(d.dir)
+		}
+	}
+	if err != nil {
+		return err
 	}
 	cur, err := loadPair(filepath.Join(d.dir, currentPEM), c.Domain)
 	if err != nil {
@@ -118,6 +125,8 @@ func main() {
 	dir := flag.String("dir", "/data/vendor/tesla-android/certd", "state directory")
 	redirect := flag.String("redirect", "/vendor/tesla-android/lighttpd/www-redirect/index.html", "redirect page template")
 	restart := flag.String("restart", "setprop ctl.restart lighttpd", "command that restarts the web server")
+	freeName := flag.Bool("free-name", false, "with run: register a free name if no domain is set")
+	nameAPI := flag.String("names", perchAPI, "free name service")
 	flag.Parse()
 
 	if cmd := flag.Arg(0); cmd == "prepare" || cmd == "run" {
@@ -129,8 +138,20 @@ func main() {
 		}
 	}
 	d := &daemon{dir: *dir, now: time.Now, obtain: obtain, restart: func() error {
+		// The web server's config depends on which certificate is in place.
+		if err := prepare(*dir, *redirect); err != nil {
+			return err
+		}
 		return exec.Command("sh", "-c", *restart).Run()
 	}}
+	if *freeName {
+		d.setup = func(ctx context.Context) error {
+			if _, err := register(ctx, *dir, *nameAPI); err != nil {
+				return err
+			}
+			return d.restart()
+		}
+	}
 	ctx := context.Background()
 	var err error
 	switch flag.Arg(0) {
@@ -140,6 +161,11 @@ func main() {
 		d.run(ctx)
 	case "once":
 		err = d.step(ctx)
+	case "register":
+		var domain string
+		if domain, err = register(ctx, *dir, *nameAPI); err == nil {
+			fmt.Println(domain)
+		}
 	case "status":
 		var c *Config
 		if c, err = loadConfig(*dir); err == nil {

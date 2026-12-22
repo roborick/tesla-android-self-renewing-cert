@@ -18,6 +18,8 @@ var.ta_pem = "%s"
 var.ta_host = "%s"
 var.ta_origin = "%s"
 var.ta_redirect_root = "%s"
+var.ta_old_host = "%s"
+var.ta_new_url = "https://%s/"
 `
 
 // prepare runs to completion before the web server starts. Whatever is wrong
@@ -41,7 +43,8 @@ func prepare(dir, redirectTemplate string) error {
 		log.Print(err)
 	}
 	cur := filepath.Join(dir, currentPEM)
-	if _, err := loadPair(cur, domain); err != nil {
+	leaf, err := loadPair(cur, domain)
+	if err != nil {
 		log.Printf("no usable certificate for %s (%v); writing a placeholder", domain, err)
 		if err := writePlaceholder(cur, domain); err != nil {
 			return err
@@ -69,9 +72,16 @@ func prepare(dir, redirectTemplate string) error {
 		return err
 	}
 
+	// Send the address printed in the Tesla Android instructions to this device's own
+	// name, but only once that name has a real certificate. "^-$" never matches a host.
+	oldHost := "^-$"
+	if leaf != nil && !selfSigned(leaf) && domain != fallbackDomain {
+		oldHost = `^` + regexp.QuoteMeta(fallbackDomain) + `$`
+	}
+
 	quoted := regexp.QuoteMeta(domain)
 	host := `(^|\.)` + quoted + `$`
 	origin := `^https?://(fullscreen\.)?` + quoted + `(:[0-9]+)?$`
 	return writeAtomic(filepath.Join(dir, "site.conf"),
-		fmt.Appendf(nil, siteConf, cur, host, origin, root), 0o600)
+		fmt.Appendf(nil, siteConf, cur, host, origin, root, oldHost, domain), 0o600)
 }

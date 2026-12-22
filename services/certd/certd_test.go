@@ -162,3 +162,24 @@ func TestStep(t *testing.T) {
 		})
 	}
 }
+
+func TestOldAddressForwardsOnlyToARealCertificate(t *testing.T) {
+	now := time.Now()
+	dir, tpl := setup(t, "car.example.org")
+	conf := func() string {
+		t.Helper()
+		if err := prepare(dir, tpl); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, "site.conf"))
+		return string(b)
+	}
+	if got := conf(); !strings.Contains(got, `ta_old_host = "^-$"`) {
+		t.Fatalf("forwards to a self-signed placeholder: %s", got)
+	}
+	issue(t, filepath.Join(dir, currentPEM), "car.example.org", now, now.Add(90*24*time.Hour))
+	if got := conf(); !strings.Contains(got, `ta_old_host = "^device\.teslaandroid\.com$"`) ||
+		!strings.Contains(got, `ta_new_url = "https://car.example.org/"`) {
+		t.Fatalf("does not forward: %s", got)
+	}
+}
