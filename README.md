@@ -16,6 +16,7 @@ not stop working when the one built into a release expires.
 | --- | --- |
 | Certificate | The Pi gets and renews its own certificate for `car.dashperch.com`, with no account needed |
 | Frozen video | The page recovers after a video decoder error |
+| Phone internet | The Pi can use your phone's hotspot while the car stays on the Pi's own Wi-Fi. Off until you [set it up](#use-your-phones-internet) |
 | Late sound | Browser sound catches up after a stall instead of staying behind the picture |
 | Security | Other web sites open in the car can no longer change settings, send touches or watch the screen. The touch, video, sound and GPS services can only be reached through the web server |
 | Settings service | No crash when hardware details cannot be read; no display restart when nothing changed |
@@ -67,6 +68,43 @@ open:
 - The car may not be on the Pi's Wi-Fi. The address does not work from other networks, such as
   your home Wi-Fi.
 
+## Use your phone's internet
+
+The Pi joins your phone's hotspot and keeps its own Wi-Fi running for the car, so you do not
+need an LTE modem or a second Wi-Fi adapter. It reconnects by itself after a restart, and
+the normal Wi-Fi keeps working when the phone is not there.
+
+> **New and lightly tested:** on one Compute Module 4 box, not on a regular Pi 4 and not in a
+> car. A test version connected to an iPhone; this version has only been tested with a home
+> Wi-Fi network in the phone's place. Set it up while parked.
+
+1. Install or update as described above, and restart the Pi.
+2. Turn on the phone's hotspot. On an iPhone, open **Settings > Personal Hotspot**, turn on
+   **Allow Others to Join**, and leave that screen open until the Pi has connected.
+3. In the car's browser, open **`https://car.dashperch.com/beta/`** (or your own address with
+   `/beta/`). The normal page does not have this setting.
+4. Tap the gear, then **Settings > Phone Wi-Fi**. Enter the hotspot's name and password and
+   tap **Connect**. The car may drop off the Pi's Wi-Fi for up to a minute.
+5. Unplug any network cable or LTE modem, because the Pi uses one internet connection at a time.
+   The page should then say **The Pi is using the phone's internet.**
+
+Or from a computer: `tools/certd-install.sh phone`, then `phone status`, or `phone off` to stop.
+These can drop your `adb` connection; connect again if so.
+
+If it does not connect:
+
+- **Looking for the phone:** open the iPhone's Personal Hotspot screen again and keep the phone
+  near the Pi.
+- **A channel the Pi cannot share:** turn the hotspot off and on, or turn on **Maximize
+  Compatibility** on an iPhone.
+- **Refused:** enter the password again.
+- **The Pi's Wi-Fi is gone:** unplug the Pi for 10 seconds. If it happens again, connect by
+  cable, run `tools/certd-install.sh phone off`, and please report it.
+
+The Pi stores a key made from the password, which opens only that hotspot. The password itself is
+not stored. The phone and the car share one radio, so video may be less smooth than without it.
+How it works: [services/phonewifi](services/phonewifi/README.md).
+
 ## Certificates and trust
 
 Certificates come from Google Trust Services through a small service run by this fork's
@@ -83,7 +121,8 @@ fake copy of it. Use a strong Wi-Fi password, or your own address if you prefer 
 To use a DuckDNS name or your own domain instead, see [services/certd](services/certd/README.md).
 To update, download this repository again and run `install` again. A DuckDNS name or your own
 domain is kept; an older random `dashperch.com` address becomes `car.dashperch.com`.
-To go back: `tools/certd-install.sh uninstall`, then reboot.
+To go back: turn **Phone Wi-Fi** off if you use it, run `tools/certd-install.sh uninstall`, then
+reboot.
 
 ## Report a result
 
@@ -96,4 +135,4 @@ The Tesla Android project [publishes its software](https://github.com/tesla-andr
 under the [GPL-3.0](LICENSE), and the changes here are under the same licence. Third-party
 files that came with the original project, such as `AutoKit.apk`, keep their own terms.
 Source for every program added here is in this repository, and automated checks confirm that
-the ready-made `tesla-android-certd` matches it.
+the ready-made `tesla-android-certd` and `tesla-android-phonewifi` match it.

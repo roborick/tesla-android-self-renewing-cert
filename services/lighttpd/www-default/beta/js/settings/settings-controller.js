@@ -24,6 +24,7 @@
         { id: "display", title: "Display", icon: "monitor" },
         { id: "rearDisplay", title: "Rear Display", icon: "tv" },
         { id: "network", title: "Network", icon: "wifi" },
+        { id: "phoneWifi", title: "Phone Wi-Fi", icon: "phonelink" },
         { id: "audio", title: "Audio", icon: "speaker" },
         { id: "gps", title: "GPS", icon: "gps_fixed" },
         { id: "device", title: "Device", icon: "developer_board" },
@@ -66,6 +67,10 @@
       }
       if (this.activeSectionId === "network") {
         await this._renderNetworkSection(token);
+        return;
+      }
+      if (this.activeSectionId === "phoneWifi") {
+        await this._renderPhoneWifiSection(token);
         return;
       }
       if (this.activeSectionId === "audio") {
@@ -325,6 +330,150 @@
       );
 
       this._refreshNetworkBanner();
+    }
+
+    // Uses the phone's hotspot for internet while the car stays on the Pi's own Wi-Fi.
+    async _renderPhoneWifiSection(token) {
+      this._appendLoadingState();
+
+      const url = this.apiClient.apiBaseUrl + "/phone-wifi";
+      const isCurrent = () => token === this._renderToken && this.activeSectionId === "phoneWifi";
+      let status;
+      try {
+        status = await this.apiClient._fetchJson(url);
+      } catch (_error) {
+        if (isCurrent()) {
+          this._renderErrorState("The phone Wi-Fi service is not answering. Try again in a minute.");
+        }
+        return;
+      }
+      if (!isCurrent()) {
+        return;
+      }
+
+      this.content.innerHTML = "";
+
+      const statusLine = utils.createElement("p", "settings-description", "");
+      statusLine.setAttribute("role", "status");
+      // A refusal stays on screen until the next attempt, not just until the next refresh.
+      let refusal = "";
+      const save = async (payload) => {
+        refusal = "";
+        // Not _postJson: the reason for a refusal is in the response body.
+        const response = await fetch(url, {
+          method: "POST",
+          cache: "no-store",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+          throw new Error(response.status === 400 ? (await response.text()).trim() : "Could not save. Try again.");
+        }
+        status = await response.json();
+      };
+
+      const enabledSwitch = this._createSwitch(status.enabled, async (checked) => {
+        try {
+          await save({ enabled: checked });
+          show();
+        } catch (error) {
+          enabledInput.checked = !checked;
+          refusal = checked && !status.name ? "Enter the name and password below first." : error.message;
+          statusLine.textContent = refusal;
+        }
+      });
+      const enabledInput = enabledSwitch.querySelector("input");
+      this._appendTile({
+        icon: "phonelink",
+        title: "Use a phone's hotspot",
+        subtitle: "The car stays on the Pi's Wi-Fi",
+        trailing: enabledSwitch,
+      });
+      this.content.appendChild(statusLine);
+      this._appendDivider();
+
+      const fieldStyle =
+        "width:min(360px,38vw);box-sizing:border-box;padding:12px 14px;font:inherit;font-size:19px;color:inherit;background:transparent;border:1px solid var(--border);border-radius:8px";
+      const createField = (type, label, value) => {
+        const input = utils.createElement("input", "", null);
+        input.type = type;
+        input.value = value;
+        input.autocomplete = "off";
+        input.setAttribute("autocapitalize", "none");
+        input.setAttribute("spellcheck", "false");
+        input.setAttribute("aria-label", label);
+        input.style.cssText = fieldStyle;
+        return input;
+      };
+      const nameInput = createField("text", "Hotspot name", status.name);
+      const passwordInput = createField("password", "Hotspot password", "");
+      passwordInput.placeholder = status.name ? "Saved" : "";
+      this._appendTile({ icon: "wifi", title: "Hotspot name", trailing: nameInput, dense: false });
+
+      const nearby = utils.createElement("div", "", null);
+      nearby.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;padding:0 8px";
+      this.content.appendChild(nearby);
+      this._appendTile({ icon: "lock", title: "Password", trailing: passwordInput, dense: false });
+
+      const connect = utils.createElement("button", "settings-dropdown-trigger", "Connect");
+      connect.type = "button";
+      connect.style.justifyContent = "center";
+      connect.addEventListener("click", async () => {
+        connect.disabled = true;
+        try {
+          await save({ enabled: true, name: nameInput.value, password: passwordInput.value });
+          passwordInput.value = "";
+          passwordInput.placeholder = "Saved";
+          show();
+        } catch (error) {
+          refusal = error.message.charAt(0).toUpperCase() + error.message.slice(1);
+          statusLine.textContent = refusal;
+          statusLine.scrollIntoView({ block: "center" });
+        } finally {
+          connect.disabled = false;
+        }
+      });
+      this._appendTile({ icon: "", title: "", trailing: connect, dense: false });
+
+      this._appendDescription(
+        "On an iPhone: open Settings > Personal Hotspot, turn on Allow Others to Join, and leave that screen open until the Pi has connected. On Android, turn on the Wi-Fi hotspot. Keep the phone close to the Pi.\n\nThe hotspot name is the phone's name. On an iPhone it is in Settings > General > About.\n\nWhile the Pi connects, its Wi-Fi restarts and the car may drop off it for up to a minute. The phone's mobile data is used, so your plan's limits apply. The Pi uses one internet connection at a time. If a network cable or LTE modem is plugged in, unplug it to make sure the phone is used.",
+      );
+
+      const show = () => {
+        statusLine.textContent = refusal || status.message;
+        enabledInput.checked = status.enabled;
+        nearby.textContent = "";
+        for (const name of status.state === "searching" ? status.seen : []) {
+          const pick = utils.createElement("button", "settings-dropdown-trigger", name);
+          pick.type = "button";
+          pick.style.width = "auto";
+          pick.addEventListener("click", () => {
+            nameInput.value = name;
+            passwordInput.focus();
+          });
+          nearby.appendChild(pick);
+        }
+      };
+      show();
+
+      const poll = async () => {
+        if (!isCurrent()) {
+          return;
+        }
+        try {
+          status = await this.apiClient._fetchJson(url);
+          if (isCurrent()) {
+            show();
+          }
+        } catch (_error) {
+          if (isCurrent()) {
+            statusLine.textContent = "Waiting for the Pi's Wi-Fi to come back...";
+          }
+        }
+        global.setTimeout(poll, 3000);
+      };
+      global.setTimeout(poll, 3000);
     }
 
     async _renderAudioSection(token) {

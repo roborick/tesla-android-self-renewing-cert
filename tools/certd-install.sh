@@ -7,9 +7,12 @@
 #   tools/certd-install.sh install <name>.duckdns.org
 #   tools/certd-install.sh install <domain> <cloudflare-zone-id>
 #   tools/certd-install.sh status
+#   tools/certd-install.sh phone                         (use a phone's hotspot for internet)
+#   tools/certd-install.sh phone off | status
 #   tools/certd-install.sh uninstall
 #
-# The DuckDNS or Cloudflare token is read from a hidden prompt, never from the command line.
+# The DuckDNS or Cloudflare token and the hotspot password are read from a hidden prompt, never
+# from the command line.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 state=/data/vendor/tesla-android/certd
@@ -28,8 +31,10 @@ files=("$rc:init/init.tesla-android.rc:25653554362924ed58bcdb6fd3bed87fafaadbbec
   "$shared:services/lighttpd/www-default/beta/js/core/shared.js:afa65f552c8d261b7a24760a1d5c057e93daf5f1f136c08fa31ab55a86076bce"
   "$www/h264WebCodecs.js:services/lighttpd/www-default/h264WebCodecs.js:97c8a9ffeb0c2bc2fed42a6f7774434687334bb51a3289fd61ea4a8cf379f144"
   "$www/h264WebCodecsWorker.js:services/lighttpd/www-default/h264WebCodecsWorker.js:c2809135d79155111ad47c120c2e6c976716da7aa9eb6fcd433929be99e1679b"
+  "$www/beta/js/settings/settings-controller.js:services/lighttpd/www-default/beta/js/settings/settings-controller.js:1a17ba2ea910a29630669cb9e943d09bb23d781bc2952c25b17df1a807aa1dbf"
   "$www/audioplayback.js:services/lighttpd/www-default/audioplayback.js:783c226c67f1fc147e1a3746044187e38730da40dcb40a6f770a7d57f278331f"
   "$www/beta/js/audio/audioplayback.js:services/lighttpd/www-default/beta/js/audio/audioplayback.js:81d4b2af32c2e327d122df59648c3604ed7d6f997acf35176690095f60aa081d")
+phone=/vendor/bin/tesla-android-phonewifi
 programs=(tesla-android-configuration-manager tesla-android-virtual-touchscreen)
 
 # Where the stock copy of a file is kept. Two files are both called audioplayback.js.
@@ -135,6 +140,8 @@ case "${1:-}" in
     adb push "$repo/services/certd/prebuilt/tesla-android-certd" /vendor/bin/tesla-android-certd > /dev/null
     sh_ 'chmod 755 /vendor/bin/tesla-android-certd'
     sh_ "/vendor/bin/tesla-android-certd prepare" || die "certd does not run on this Pi; nothing else was changed"
+    adb push "$repo/services/phonewifi/prebuilt/tesla-android-phonewifi" "$phone.new" > /dev/null
+    sh_ "chmod 755 $phone.new && mv $phone.new $phone"
     for f in "${files[@]}"; do
       IFS=: read -r d src sum <<< "$f"; b=$(saved "$d")
       keep "$d" "$b"
@@ -161,6 +168,18 @@ case "${1:-}" in
   status)
     connect
     sh_ "/vendor/bin/tesla-android-certd status; echo web server: \$(getprop init.svc.lighttpd); date; tail -n 15 $state/certd.log" ;;
+  phone)
+    connect
+    sh_ "[ -x $phone ]" || die "run install first"
+    case "${2:-}" in
+      off | status) sh_ "$phone $2" ;;
+      "")
+        read -rp "Name of the phone's hotspot: " name
+        read -rsp "Its password: " password; echo
+        printf '%s\n%s\n' "$name" "$password" | adb shell "$phone set"
+        echo "The Pi's Wi-Fi restarts now. See how it goes with: $0 phone status" ;;
+      *) die "use: phone, phone off or phone status" ;;
+    esac ;;
   uninstall)
     connect
     for f in "${files[@]}"; do
@@ -171,6 +190,10 @@ case "${1:-}" in
     for p in "${programs[@]}"; do
       sh_ "[ -s $backup/$p ]" || die "no backup of $p; nothing was changed"
     done
+    # Switching it off can drop the adb connection, so that is a step of its own.
+    if sh_ "[ ! -x $phone ] || $phone status" 2> /dev/null | grep -qE '^(starting|stopping|searching|joining|problem|connected)'; then
+      die "phone Wi-Fi is on. Run: $0 phone off. Wait a minute, connect adb again, then repeat uninstall"
+    fi
     writable
     for f in "${files[@]}"; do
       IFS=: read -r d src sum <<< "$f"; b=$(saved "$d")
@@ -180,7 +203,7 @@ case "${1:-}" in
     for p in "${programs[@]}"; do
       sh_ "cp $backup/$p /system/bin/$p.new && chmod 755 /system/bin/$p.new && chown root:shell /system/bin/$p.new && mv /system/bin/$p.new /system/bin/$p" || die "could not restore $p; run uninstall again"
     done
-    sh_ "rm -f /vendor/bin/tesla-android-certd; rm -rf $state; sync"
+    sh_ "rm -f /vendor/bin/tesla-android-certd; rm -rf $state; stop tesla-android-phonewifi; rm -rf $phone /data/vendor/tesla-android/phonewifi; sync"
     echo "Stock files restored. Reboot the Pi." ;;
   *) awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 2 ;;
 esac
