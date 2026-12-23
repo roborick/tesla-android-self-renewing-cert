@@ -37,6 +37,11 @@ from http.server import *
 class H(BaseHTTPRequestHandler):
     def do_GET(s): s.send_response(200); s.end_headers(); s.wfile.write(b"backend")
 HTTPServer(("127.0.0.1", 8081), H).serve_forever()'
+docker exec -d it-pi python3 -c '
+from http.server import *
+class H(BaseHTTPRequestHandler):
+    def do_GET(s): s.send_response(200); s.end_headers(); s.wfile.write(b"phonewifi")
+HTTPServer(("127.0.0.1", 8082), H).serve_forever()'
 
 D=/data/vendor/tesla-android/certd
 start="lighttpd -f /vendor/tesla-android/lighttpd/lighttpd.conf"
@@ -71,12 +76,14 @@ for h in car.example.org fullscreen.car.example.org; do
 done
 ok "both host names serve a trusted certificate and reach the backend"
 [ "$(get "-o /dev/null -w '%{http_code}' https://car.example.org/")" = 200 ] || fail "page"
-for o in https://evil.example http://car.example.org.evil.example https://carXexample.org null; do for u in api/health sockets/touchscreen sockets/gps stream; do
+for o in https://evil.example http://car.example.org.evil.example https://carXexample.org null; do for u in api/health api/phone-wifi sockets/touchscreen sockets/gps stream; do
   [ "$(get "-o /dev/null -w '%{http_code}' -H 'Origin: $o' https://car.example.org/$u")" = 403 ] || fail "origin $o reached /$u"
 done; done
 for o in https://car.example.org https://fullscreen.car.example.org http://device.teslaandroid.com http://192.168.0.2; do
   [ "$(get "-H 'Origin: $o' https://car.example.org/api/health")" = backend ] || fail "origin $o was refused"
 done
+[ "$(get "-H 'Origin: https://car.example.org' https://car.example.org/api/phone-wifi")" = phonewifi ] || fail "phone Wi-Fi settings"
+[ "$(get "https://car.example.org/api/phone-wifi/x")" = backend ] || fail "phone Wi-Fi route is too wide"
 ok "other web sites cannot use the API, touch, GPS or video"
 if get "https://other.example.org/" > /dev/null 2>&1; then fail "unrelated name was trusted"; fi
 [ "$(pi "curl -s -H 'Host: carXexample.org' http://127.0.0.1/api/health")" != backend ] || fail "host pattern is too loose"

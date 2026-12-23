@@ -27,6 +27,12 @@ service tesla-android-certd /vendor/bin/tesla-android-certd -free-name run
      seclabel u:r:init:s0
      disabled
 
+service tesla-android-phonewifi /vendor/bin/tesla-android-phonewifi run
+     user root
+     group root
+     seclabel u:r:init:s0
+     disabled
+
 service lighttpd /vendor/bin/lighttpd -f /vendor/tesla-android/lighttpd/lighttpd.conf -D
      user root
      group root
@@ -106,4 +112,5 @@ on property:sys.boot_completed=1
     start tesla-android-audio-relay
     start lighttpd
     start tesla-android-certd
+    start tesla-android-phonewifi
     start preinstall
