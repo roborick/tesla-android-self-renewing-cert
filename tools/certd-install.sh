@@ -29,6 +29,7 @@ dev_hash() { sh_ "sha256sum $1 2>/dev/null" | cut -d' ' -f1; }
 files=("$rc:init/init.tesla-android.rc:25653554362924ed58bcdb6fd3bed87fafaadbbec2d8f7d1b7f34ec57154192d"
   "$conf:services/lighttpd/lighttpd.conf:9af1bebecf92d9ed0ac7f5ddec54b76fa27679afb76e32cfd2e835ca89e52c9a"
   "$shared:services/lighttpd/www-default/beta/js/core/shared.js:afa65f552c8d261b7a24760a1d5c057e93daf5f1f136c08fa31ab55a86076bce"
+  "$www/beta/js/display/display-renderer-manager.js:services/lighttpd/www-default/beta/js/display/display-renderer-manager.js:3d3af0beb70b56c3fefa4f6c15f6c97669d8764ad7b09dd23b38b145c8db2388"
   "$www/h264WebCodecs.js:services/lighttpd/www-default/h264WebCodecs.js:97c8a9ffeb0c2bc2fed42a6f7774434687334bb51a3289fd61ea4a8cf379f144"
   "$www/h264WebCodecsWorker.js:services/lighttpd/www-default/h264WebCodecsWorker.js:c2809135d79155111ad47c120c2e6c976716da7aa9eb6fcd433929be99e1679b"
   "$www/beta/js/settings/settings-controller.js:services/lighttpd/www-default/beta/js/settings/settings-controller.js:1a17ba2ea910a29630669cb9e943d09bb23d781bc2952c25b17df1a807aa1dbf"
