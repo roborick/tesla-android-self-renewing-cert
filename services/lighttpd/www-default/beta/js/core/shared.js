@@ -54,13 +54,15 @@
   TAHtml.createFlavor = function createFlavor() {
     const domain =
       window.location.hostname === "localhost" ? "device.teslaandroid.com" : window.location.hostname;
+    // Same scheme as the page. Over http the certificate may be missing or expired.
+    const tls = window.location.protocol === "http:" ? "" : "s";
     return {
       domain,
-      apiBaseUrl: `https://${domain}/api`,
-      audioWebSocket: `wss://${domain}/sockets/audio`,
-      displayWebSocket: `wss://${domain}/sockets/display`,
-      gpsWebSocket: `wss://${domain}/sockets/gps`,
-      touchscreenWebSocket: `wss://${domain}/sockets/touchscreen`,
+      apiBaseUrl: `http${tls}://${domain}/api`,
+      audioWebSocket: `ws${tls}://${domain}/sockets/audio`,
+      displayWebSocket: `ws${tls}://${domain}/sockets/display`,
+      gpsWebSocket: `ws${tls}://${domain}/sockets/gps`,
+      touchscreenWebSocket: `ws${tls}://${domain}/sockets/touchscreen`,
     };
   };
 

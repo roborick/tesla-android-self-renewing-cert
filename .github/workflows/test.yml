@@ -33,6 +33,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      - run: node --test services/names/worker.test.mjs services/lighttpd/tests/webcodecs-recovery.test.js
+      - run: node --test services/names/worker.test.mjs services/lighttpd/tests/webcodecs-recovery.test.js services/lighttpd/tests/beta-http.test.js
       - run: services/certd/integration/run.sh
       - run: shellcheck -S warning tools/certd-install.sh && shellcheck -s sh -S warning tools/certd-remount.sh

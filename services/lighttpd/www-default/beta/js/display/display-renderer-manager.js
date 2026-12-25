@@ -173,7 +173,11 @@
     }
 
     _rendererInfoForId(rendererId) {
-      switch (utils.toInt(rendererId, 0)) {
+      let id = utils.toInt(rendererId, 0);
+      if (id === 1 && !global.isSecureContext) {
+        id = 2; // Browsers have no WebCodecs over http. The legacy decoder plays the same stream.
+      }
+      switch (id) {
         case 2:
           return {
             id: 2,
