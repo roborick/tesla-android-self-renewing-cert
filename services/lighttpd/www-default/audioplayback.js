@@ -10,9 +10,13 @@
   const TRIM_AFTER_SEC      = 4.0;
 
   // The picture is always drawn as soon as it arrives, so sound has to stay close to live too.
-  const TARGET_LATENCY_SEC  = 0.20;
-  const SPEED_UP_ABOVE_SEC  = 0.35;
-  const JUMP_ABOVE_SEC      = 0.60;
+  // Each time it runs out, keep a little more, and give that back once the connection is steady.
+  const MIN_LATENCY_SEC     = 0.20;
+  const MAX_LATENCY_SEC     = 0.60;
+  const LATENCY_STEP_SEC    = 0.20;
+  const STEADY_AFTER_MS     = 60000;
+  const SPEED_UP_MARGIN_SEC = 0.15;
+  const JUMP_MARGIN_SEC     = 0.40;
   const CATCH_UP_RATE       = 1.05;
 
   let isAudioEnabled = true;
@@ -31,6 +35,8 @@
   let started = false;
   let trimmingTimer = null;
   let recovering = false;
+  let targetLatency = MIN_LATENCY_SEC;
+  let latencyChangedAt = 0;
 
   let audioCtx = null;
 
@@ -79,6 +85,12 @@
     window.__liveAudioEl = audioEl;
     try { window.dispatchEvent(new CustomEvent('audio-el-created')); } catch {}
 
+    audioEl.addEventListener('waiting', () => {
+      // Also fires at the start and after a jump, when there is still sound left or none played yet.
+      if (audioEl.currentTime === 0 || audioEl.seeking || getBufferedRemain() > 0.1) return;
+      targetLatency = Math.min(MAX_LATENCY_SEC, targetLatency + LATENCY_STEP_SEC);
+      latencyChangedAt = performance.now();
+    });
     audioEl.addEventListener('error', () => {
       recoverPipelineSoon();
     });
@@ -262,14 +274,18 @@
 
   function maybeReduceLatency() {
     if (!sourceBuffer || !audioEl) return;
+    if (targetLatency > MIN_LATENCY_SEC && performance.now() - latencyChangedAt > STEADY_AFTER_MS) {
+      targetLatency = Math.max(MIN_LATENCY_SEC, targetLatency - LATENCY_STEP_SEC);
+      latencyChangedAt = performance.now();
+    }
     const remain = getBufferedRemain();
-    if (remain > JUMP_ABOVE_SEC) {
+    if (remain > targetLatency + JUMP_MARGIN_SEC) {
       const b = sourceBuffer.buffered;
-      try { audioEl.currentTime = b.end(b.length - 1) - TARGET_LATENCY_SEC; } catch {}
+      try { audioEl.currentTime = b.end(b.length - 1) - targetLatency; } catch {}
       audioEl.playbackRate = 1.0;
-    } else if (remain > SPEED_UP_ABOVE_SEC) {
+    } else if (remain > targetLatency + SPEED_UP_MARGIN_SEC) {
       audioEl.playbackRate = CATCH_UP_RATE;
-    } else if (remain <= TARGET_LATENCY_SEC) {
+    } else if (remain <= targetLatency) {
       audioEl.playbackRate = 1.0;
     }
   }
