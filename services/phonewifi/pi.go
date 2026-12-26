@@ -95,7 +95,12 @@ func parseHotspot(out string) int {
 	return 0
 }
 
+// HotspotFreq is 0 unless the hotspot is really running. After a failed start, iw still lists the
+// interface as an access point on its old channel, but the link is down.
 func (p *pi) HotspotFreq() int {
+	if b, err := os.ReadFile("/sys/class/net/" + apIface + "/operstate"); err != nil || strings.TrimSpace(string(b)) != "up" {
+		return 0
+	}
 	out, _ := command(5*time.Second, "iw", "dev")
 	return parseHotspot(out)
 }

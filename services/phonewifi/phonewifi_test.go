@@ -151,9 +151,9 @@ func TestPhoneLeavesAndReturnsOnAnotherChannel(t *testing.T) {
 	if m.st.State != "searching" || f.ap == 0 || f.wakes != 3 {
 		t.Fatalf("%+v wakes=%d", m.st, f.wakes)
 	}
-	f.nets = []network{phone(2437)}
+	f.nets = []network{phone(5180)}
 	run(time.Minute)
-	if m.st.State != "connected" || f.ap != 2437 {
+	if m.st.State != "connected" || f.ap != 5180 {
 		t.Fatalf("%+v ap=%d", m.st, f.ap)
 	}
 }
@@ -182,6 +182,24 @@ func TestChannelThatCannotBeShared(t *testing.T) {
 		if f.joins != 0 || f.ap != 5220 || !strings.Contains(m.st.Message, "cannot share") || f.moves > 3 {
 			t.Fatalf("%+v joins=%d ap=%d moves=%d", m.st, f.joins, f.ap, f.moves)
 		}
+	}
+}
+
+func TestPhoneOn2GHzLeavesTheHotspotAlone(t *testing.T) {
+	m, f, run := setup(t)
+	strong := phone(2417)
+	strong.signal = -20
+	f.nets, f.phone = []network{strong}, true
+	on(t, m, "Anna’s iPhone")
+	run(10 * time.Minute)
+	if f.joins != 0 || f.ap != 5220 || f.moves != 1 || !strings.Contains(m.st.Message, "2.4 GHz") {
+		t.Fatalf("%+v ap=%d moves=%d", m.st, f.ap, f.moves)
+	}
+	// The same phone on 5 GHz as well is used there, although 2.4 GHz is stronger.
+	f.nets = []network{strong, phone(5745)}
+	run(6 * time.Minute)
+	if m.st.State != "connected" || f.ap != 5745 {
+		t.Fatalf("%+v ap=%d", m.st, f.ap)
 	}
 }
 

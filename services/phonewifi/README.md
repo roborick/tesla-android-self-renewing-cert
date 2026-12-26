@@ -9,7 +9,8 @@ phone's link an address, DNS and routing, and shares it with the car, without ch
 
 **One channel.** The radio can only be on one channel, so the hotspot moves to the phone's. The
 owner's channel setting is put back as soon as the hotspot has started. Channels where radar has
-priority cannot be shared.
+priority cannot be shared. Neither can 2.4 GHz: Android asks for a 40 MHz channel there, the
+driver refuses it, and the hotspot does not start. The phone has to use 5 GHz.
 
 **Password exchange.** The Wi-Fi chip normally does this itself and gets stuck with iPhones. The
 driver is loaded with `feature_disable=0x82000`, which leaves it to `wpa_supplicant`.

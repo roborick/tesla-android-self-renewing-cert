@@ -79,8 +79,8 @@ need an LTE modem or a second Wi-Fi adapter. It reconnects by itself after a res
 the normal Wi-Fi keeps working when the phone is not there.
 
 > **Dec 26: please do not turn this on for now.** One tester's Pi lost its own Wi-Fi after
-> turning it on, and the cause is not known yet. The certificate and the other fixes do not
-> need it. If your Pi's Wi-Fi has disappeared, connect `adb` over a network cable, run
+> turning it on, because his phone's hotspot was on 2.4 GHz. That is fixed in this version, but
+> he has not confirmed it yet. The certificate and the other fixes do not need this feature. If your Pi's Wi-Fi has disappeared, connect `adb` over a network cable, run
 > `tools/certd-install.sh phone off`, wait a minute, then run `adb reboot`.
 
 > **New and lightly tested:** on one Compute Module 4 box, not on a regular Pi 4 and not in a
@@ -104,8 +104,10 @@ If it does not connect:
 
 - **Looking for the phone:** open the iPhone's Personal Hotspot screen again and keep the phone
   near the Pi.
-- **A channel the Pi cannot share:** turn the hotspot off and on, or turn on **Maximize
-  Compatibility** on an iPhone.
+- **2.4 GHz:** the phone's hotspot must use 5 GHz. On an iPhone, turn **Maximize Compatibility**
+  off. On Android, choose 5 GHz or turn off **Extend compatibility** in the hotspot settings.
+  Leave the Pi's own Wi-Fi on 5 GHz too: on our box it does not start on 2.4 GHz.
+- **A channel the Pi cannot share:** turn the hotspot off and on.
 - **Refused:** enter the password again.
 - **The Pi's Wi-Fi is gone:** unplug the Pi for 10 seconds. If it happens again, connect by
   cable, run `tools/certd-install.sh phone off`, and please report it.

@@ -413,11 +413,22 @@ func (m *machine) look(c config) time.Duration {
 		log.Printf("scan: %v", err)
 		return 5 * time.Second
 	}
+	usable := func(freq int) bool {
+		_, _, _, ok := channel(freq)
+		return ok && !m.blocked[freq]
+	}
+	// A phone can be on two bands at once: one the Pi can share comes before a stronger one.
+	better := func(a, b *network) bool {
+		if usable(a.freq) != usable(b.freq) {
+			return usable(a.freq)
+		}
+		return a.signal > b.signal
+	}
 	var best *network
 	var cred credential
 	for i, n := range nets {
 		for _, k := range c.Credentials {
-			if hex.EncodeToString([]byte(n.ssid)) == k.SSID && (best == nil || n.signal > best.signal) {
+			if hex.EncodeToString([]byte(n.ssid)) == k.SSID && (best == nil || better(&nets[i], best)) {
 				best, cred = &nets[i], k
 			}
 		}
@@ -441,8 +452,12 @@ func (m *machine) look(c config) time.Duration {
 		m.set("searching", "The phone's hotspot has no password. Set one on the phone, then enter it here.")
 		return full
 	}
-	if _, _, _, ok := channel(best.freq); !ok || m.blocked[best.freq] {
-		m.set("searching", "The phone is on a channel the Pi cannot share. Turn the phone's hotspot off and on, or on an iPhone turn on Maximize Compatibility.")
+	if !usable(best.freq) {
+		if best.freq < 3000 {
+			m.set("searching", "The phone's hotspot is on 2.4 GHz, which the Pi cannot share. On an iPhone, turn off Maximize Compatibility. On Android, set the hotspot to 5 GHz or turn off Extend compatibility.")
+		} else {
+			m.set("searching", "The phone is on a channel the Pi cannot share. Turn the phone's hotspot off and on.")
+		}
 		return full
 	}
 	if m.r.HotspotFreq() != best.freq {
