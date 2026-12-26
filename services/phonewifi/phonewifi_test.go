@@ -18,6 +18,7 @@ type fake struct {
 	entered, joined  bool
 	refuse           bool // wrong password
 	enterErr         error
+	leaveFails       int // the next restores that leave the Pi without a hotspot
 	noHotspotOn      int
 	phone, cable     bool
 	enters, leaves   int
@@ -34,7 +35,16 @@ func (f *fake) Enter() error {
 	f.entered = f.enterErr == nil
 	return f.enterErr
 }
-func (f *fake) Leave() error { f.leaves++; f.entered, f.joined, f.ap = false, false, f.own; return nil }
+func (f *fake) Leave() error {
+	f.leaves++
+	f.entered, f.joined, f.ap = false, false, 0
+	if f.leaveFails > 0 {
+		f.leaveFails--
+		return errors.New("no hotspot")
+	}
+	f.ap = f.own
+	return nil
+}
 func (f *fake) Hotspot(freq int) error {
 	f.moves++
 	if freq == 0 {
@@ -91,6 +101,7 @@ func on(t *testing.T, m *machine, name string) {
 	if err := m.apply(request{Enabled: true, Name: name, Password: "secret-pass"}); err != nil {
 		t.Fatal(err)
 	}
+	<-m.changed // as loop does
 }
 
 func phone(freq int) network { return network{"Anna’s iPhone", freq, -50, true} }
@@ -196,6 +207,68 @@ func TestUnsupportedPiGoesBackToNormal(t *testing.T) {
 	run(time.Hour)
 	if m.st.State != "error" || f.enters != 3 || f.leaves != 3 || f.ap != 5220 {
 		t.Fatalf("%+v %+v", m.st, f)
+	}
+}
+
+func TestRestoreIsRetriedUntilTheHotspotIsBack(t *testing.T) {
+	m, f, run := setup(t)
+	f.enterErr, f.leaveFails = errors.New("driver"), 1000
+	on(t, m, "x")
+	run(10 * time.Minute)
+	if f.enters != 1 || f.leaves < 5 || !strings.Contains(m.st.Message, "not back yet") {
+		t.Fatalf("%+v %+v", m.st, f)
+	}
+	f.leaveFails = 0
+	run(time.Hour)
+	if f.ap != 5220 || f.enters != 3 || m.cfg.Enabled || !strings.Contains(m.st.Message, "switched off") {
+		t.Fatalf("%+v %+v", m.st, f)
+	}
+	// It stays off after a restart, and can be switched on again without the password.
+	n, _ := newMachine(filepath.Dir(m.path), f)
+	n.now, n.sleep = m.now, m.sleep
+	n.step()
+	if f.enters != 3 || n.st.State != "off" {
+		t.Fatalf("%+v %+v", n.st, f)
+	}
+	f.enterErr = nil
+	if err := n.apply(request{Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	n.reset()
+	n.step()
+	if !n.entered || n.cfg.Starts != 0 {
+		t.Fatalf("%+v", n.cfg)
+	}
+}
+
+func TestSwitchingOffRetriesTheRestore(t *testing.T) {
+	m, f, run := setup(t)
+	f.nets, f.phone = []network{phone(5745)}, true
+	on(t, m, "Anna’s iPhone")
+	run(time.Minute)
+	f.leaveFails = 2
+	m.apply(request{})
+	m.reset()
+	run(5 * time.Minute)
+	if m.st.State != "off" || f.leaves != 3 || f.ap != 5220 {
+		t.Fatalf("%+v %+v", m.st, f)
+	}
+}
+
+// Someone who loses the Pi's Wi-Fi pulls the plug, possibly before the third failure.
+func TestFailuresCountAcrossRestarts(t *testing.T) {
+	m, f, _ := setup(t)
+	f.enterErr, f.leaveFails = errors.New("driver"), 1000
+	on(t, m, "x")
+	for range 6 {
+		n, _ := newMachine(filepath.Dir(m.path), f)
+		n.now, n.sleep = m.now, m.sleep
+		f.ap = f.own // a restart brings the normal hotspot back
+		n.step()
+		n.step()
+	}
+	if f.enters != 3 || f.ap != 5220 {
+		t.Fatalf("still taking the hotspot away: %+v", f)
 	}
 }
 

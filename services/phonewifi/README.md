@@ -17,9 +17,10 @@ driver is loaded with `feature_disable=0x82000`, which leaves it to `wpa_supplic
 **Resetting the chip.** Reloading only the driver works a few times, and then the chip stops
 answering. The SDIO controller is reset each time, unless it also has storage on it.
 
-**When it fails.** After three failed starts, it goes back to the normal Wi-Fi until the next
-restart. Without the phone it looks every 10 seconds for five minutes, then less often, because
-looking on all channels interrupts the car's connection.
+**When it fails.** It puts the normal Wi-Fi back, checks that the hotspot is running, and keeps
+trying until it is. After three failed starts, also counted across restarts, it switches itself
+off, so that a restart gives the normal Wi-Fi. Without the phone it looks every 10 seconds for five
+minutes, then less often, because looking on all channels interrupts the car's connection.
 
 **Access.** The settings API listens on `127.0.0.1:8082` and is reached through lighttpd, which
 refuses other web sites. As with the other settings, anyone on the Pi's Wi-Fi can change it. The
