@@ -38,7 +38,11 @@ network as the Pi.
    over network**, turn on **Wireless debugging**, tap **Pair device with pairing code**, and
    run `adb pair` with the address and code shown. Then use the address and port on the
    Wireless debugging screen below.
-2. Download this repository, open a terminal in it, and run:
+2. Download this repository and open a terminal in it. In Git Bash or MSYS2 on Windows, run this
+   first in each new terminal window, or Windows rewrites the Pi's file paths:
+   `export MSYS2_ARG_CONV_EXCL='/data;/vendor;/system'`
+
+   Then run:
 
 ```sh
 adb connect <Pi address>
