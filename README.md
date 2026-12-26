@@ -16,7 +16,7 @@ not stop working when the one built into a release expires.
 | --- | --- |
 | Certificate | The Pi gets and renews its own certificate for `car.dashperch.com`, with no account needed |
 | Frozen video | The page recovers after a video decoder error |
-| Phone internet | The Pi can use your phone's hotspot while the car stays on the Pi's own Wi-Fi. Off until you [set it up](#use-your-phones-internet) |
+| Phone internet | The Pi can use your phone's hotspot while the car stays on the Pi's own Wi-Fi. Off until you set it up. **[Please leave it off for now](#use-your-phones-internet)** |
 | Late sound | Browser sound catches up after a stall instead of staying behind the picture |
 | Security | Other web sites open in the car can no longer change settings, send touches or watch the screen. The touch, video, sound and GPS services can only be reached through the web server |
 | Settings service | No crash when hardware details cannot be read; no display restart when nothing changed |
@@ -77,6 +77,11 @@ open:
 The Pi joins your phone's hotspot and keeps its own Wi-Fi running for the car, so you do not
 need an LTE modem or a second Wi-Fi adapter. It reconnects by itself after a restart, and
 the normal Wi-Fi keeps working when the phone is not there.
+
+> **Dec 26: please do not turn this on for now.** One tester's Pi lost its own Wi-Fi after
+> turning it on, and the cause is not known yet. The certificate and the other fixes do not
+> need it. If your Pi's Wi-Fi has disappeared, connect `adb` over a network cable, run
+> `tools/certd-install.sh phone off`, wait a minute, then run `adb reboot`.
 
 > **New and lightly tested:** on one Compute Module 4 box, not on a regular Pi 4 and not in a
 > car. A test version connected to an iPhone; this version has only been tested with a home
