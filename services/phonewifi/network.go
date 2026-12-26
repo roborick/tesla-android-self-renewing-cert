@@ -114,11 +114,10 @@ func parseScan(out string) []network {
 
 // channel returns the hotspot settings for sharing a frequency: Tesla Android's band type,
 // channel and channel width. The radio has one channel at a time, so the Pi's hotspot has to
-// use the phone's. Channels where radar has priority cannot carry a hotspot.
+// use the phone's. Channels where radar has priority cannot carry a hotspot. Neither can 2.4 GHz:
+// this Android always asks for a 40 MHz channel there, which the Pi's Wi-Fi driver refuses.
 func channel(freq int) (band, ch, width int, ok bool) {
 	switch {
-	case freq >= 2412 && freq <= 2462:
-		return 1, (freq - 2407) / 5, 2, true
 	case freq >= 5180 && freq <= 5240, freq >= 5745 && freq <= 5805:
 		return 2, (freq - 5000) / 5, 3, true
 	case freq == 5825:
