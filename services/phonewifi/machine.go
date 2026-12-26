@@ -37,6 +37,9 @@ type config struct {
 	Name        string       `json:"name"`
 	Credentials []credential `json:"credentials"`
 	Freq        int          `json:"freq"` // where the phone was last time
+	// Starts since the last one that worked. Kept across restarts, because someone who loses the
+	// Pi's Wi-Fi pulls the plug, and it must not be taken away again on every start.
+	Starts int `json:"starts,omitempty"`
 }
 
 type request struct {
@@ -59,6 +62,7 @@ const (
 	lostAfter = 20 * time.Second
 	// Looking everywhere takes the radio off the car's channel for a few seconds.
 	lookBusy = 5 * time.Minute
+	maxFails = 3
 )
 
 type machine struct {
@@ -72,6 +76,8 @@ type machine struct {
 	sleep   func(time.Duration) bool // false if the settings changed meanwhile
 
 	entered     bool
+	restoring   bool // the normal hotspot still has to come back
+	restores    int  // failed tries at that
 	failures    int
 	joined      bool
 	joinFails   int
@@ -196,9 +202,9 @@ func (m *machine) apply(q request) error {
 	c := m.cfg
 	switch {
 	case !q.Enabled:
-		c.Enabled = false
+		c.Enabled, c.Starts = false, 0
 	case q.Password == "" && len(c.Credentials) > 0 && (name == "" || name == c.Name):
-		c.Enabled = true
+		c.Enabled, c.Starts = true, 0
 	default:
 		creds, err := credentials(name, q.Password)
 		if err != nil {
@@ -222,9 +228,7 @@ func (m *machine) apply(q request) error {
 func (m *machine) loop(stop <-chan os.Signal) {
 	if m.r.Leftover() {
 		log.Print("cleaning up after an earlier run")
-		if err := m.r.Leave(); err != nil {
-			log.Printf("clean up: %v", err)
-		}
+		m.restoring = true
 	}
 	for {
 		wait := m.step()
@@ -234,7 +238,7 @@ func (m *machine) loop(stop <-chan os.Signal) {
 		case <-m.changed:
 			m.reset()
 		case <-stop:
-			if m.entered {
+			if m.entered || m.restoring {
 				m.r.Leave()
 			}
 			return
@@ -253,24 +257,77 @@ func (m *machine) reset() {
 	}
 }
 
+// restore gives the car its normal hotspot back. Until that has worked, nothing else happens.
+func (m *machine) restore() time.Duration {
+	m.entered, m.joined, m.restoring = false, false, true
+	if err := m.r.Leave(); err != nil {
+		log.Printf("restore: %v", err)
+	}
+	if m.r.HotspotFreq() != 0 {
+		m.restoring, m.restores = false, 0
+		return 0
+	}
+	m.restores++
+	m.set("error", "The Pi's normal Wi-Fi is not back yet. Still trying. If this takes more than a few minutes, restart the Pi.")
+	return min(time.Duration(m.restores)*10*time.Second, time.Minute)
+}
+
+// fail counts a failed start and goes back to the normal hotspot. After the last one the feature
+// is switched off first, so that a restart helps even if the hotspot does not come back now.
+func (m *machine) fail() time.Duration {
+	m.failures++
+	if m.failures >= maxFails {
+		m.giveUp()
+	}
+	return max(m.restore(), 10*time.Second)
+}
+
+func (m *machine) giveUp() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.changed) > 0 {
+		return // the owner has just changed the settings
+	}
+	m.failures = maxFails
+	c := m.cfg
+	c.Enabled, c.Starts = false, 0
+	if err := m.save(c); err != nil {
+		log.Printf("could not save: %v", err)
+		m.cfg = c
+	}
+	log.Print("switched off after repeated failures")
+}
+
+func (m *machine) setStarts(n int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.cfg.Starts == n {
+		return nil
+	}
+	c := m.cfg
+	c.Starts = n
+	return m.save(c)
+}
+
 // step does the next thing and says how long to wait before the one after.
 func (m *machine) step() time.Duration {
 	c := m.config()
-	switch {
-	case !c.Enabled:
-		if m.entered {
-			m.entered, m.joined = false, false
-			if err := m.r.Leave(); err != nil {
-				m.set("error", "The normal Wi-Fi did not come back. Restart the Pi.")
-				log.Printf("leave: %v", err)
-				return time.Hour
-			}
+	if m.restoring || !c.Enabled && m.entered {
+		if wait := m.restore(); wait > 0 {
+			return wait
 		}
+	}
+	switch {
+	case !c.Enabled && m.failures >= maxFails:
+		m.set("error", "This did not work on this Pi, so it was switched off and the normal Wi-Fi is back. Turn it on to try again.")
+		return time.Hour
+	case !c.Enabled:
 		m.set("off", "Not using a phone.")
 		return time.Hour
-	case m.failures >= 3:
-		m.set("error", "This did not work on this Pi, so the normal Wi-Fi is back. Restart the Pi to try again.")
-		return time.Hour
+	case !m.entered && c.Starts >= maxFails:
+		log.Print("the last starts did not finish")
+		m.giveUp()
+		return 0
 	case !m.entered:
 		return m.enter(c)
 	case m.joined:
@@ -290,6 +347,12 @@ func (m *machine) enter(c config) time.Duration {
 	if !m.sleep(3 * time.Second) {
 		return 0
 	}
+	if err := m.setStarts(c.Starts + 1); err != nil {
+		// Without this record a failed start could repeat after every restart.
+		log.Printf("could not save: %v", err)
+		m.set("error", "The Pi could not save its settings, so the normal Wi-Fi was left alone.")
+		return time.Minute
+	}
 	err := m.r.Enter()
 	if err == nil {
 		// Starting where the phone was last time saves the car a reconnect.
@@ -302,11 +365,10 @@ func (m *machine) enter(c config) time.Duration {
 	}
 	if err != nil {
 		log.Printf("enter: %v", err)
-		m.failures++
-		if err := m.r.Leave(); err != nil {
-			log.Printf("leave: %v", err)
-		}
-		return 10 * time.Second
+		return m.fail()
+	}
+	if err := m.setStarts(0); err != nil {
+		log.Printf("could not save: %v", err)
 	}
 	m.entered, m.lookSince, m.lastFull = true, m.now(), time.Time{}
 	return 0
@@ -321,10 +383,7 @@ func (m *machine) look(c config) time.Duration {
 		log.Print("the hotspot is down, starting it")
 		if err := m.r.Hotspot(0); err != nil {
 			log.Printf("hotspot: %v", err)
-			m.entered = false
-			m.failures++
-			m.r.Leave()
-			return 10 * time.Second
+			return m.fail()
 		}
 	}
 	if m.wakes > 0 && now.Sub(m.lastWake) >= 15*time.Second {
