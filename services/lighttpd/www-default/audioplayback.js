@@ -1,5 +1,7 @@
 (() => {
   const MIME = 'audio/mp4; codecs="flac"';
+  // Resolve once while this script is executing, in both default and beta pages.
+  const WORKER_URL = new URL('audio-ws-worker.js', document.currentScript.src).href;
 
   const MAX_QUEUE_BYTES     = 2 * 1024 * 1024;
   const DROP_ON_BYTES       = 1.6 * 1024 * 1024;
@@ -9,11 +11,10 @@
   const KEEP_TAIL_SEC       = 0.20;
   const TRIM_AFTER_SEC      = 4.0;
 
-  // The picture is always drawn as soon as it arrives, so sound has to stay close to live too.
-  const TARGET_LATENCY_SEC  = 0.20;
-  const SPEED_UP_ABOVE_SEC  = 0.35;
-  const JUMP_ABOVE_SEC      = 0.60;
-  const CATCH_UP_RATE       = 1.05;
+  // Match test A: play immediately at normal speed. Only a large backlog seeks.
+  // No fixed startup/rebuffer delay is imposed on top of browser buffering.
+  const MAX_LATENCY_SEC     = 1.0;
+  const HARD_JUMP_SEC       = 0.10;
 
   let isAudioEnabled = true;
   let audioVolume = 1.0;
@@ -23,6 +24,7 @@
   let sourceBuffer = null;
 
   let worker = null;
+  let socketOpen = false;
   let queue = [];
   let queueBytes = 0;
   let appending = false;
@@ -30,7 +32,9 @@
 
   let started = false;
   let trimmingTimer = null;
-  let recovering = false;
+  let recoveryTimer = null;
+  let generation = 0;
+  let mediaURL = null;
 
   let audioCtx = null;
 
@@ -54,7 +58,7 @@
   };
 
   window.startAudioPlayback = function () {
-    if (started) return;
+    if (started || !isAudioEnabled || !window.audioWebsocketUrl) return;
     started = true;
     startAudio();
   };
@@ -102,23 +106,29 @@
   }
 
   function setupMSE() {
-    mediaSource = new MediaSource();
+    const ms = mediaSource = new MediaSource();
     const el = ensureAudioEl();
-    el.src = URL.createObjectURL(mediaSource);
+    el.pause();
+    mediaURL = URL.createObjectURL(ms);
+    el.src = mediaURL;
     el.load();
+    el.play().catch(()=>{});
 
-    mediaSource.addEventListener('sourceopen', () => {
-      try { mediaSource.duration = Infinity; } catch(_){}
+    ms.addEventListener('sourceopen', () => {
+      if (!started || mediaSource !== ms || sourceBuffer) return;
+      try { ms.duration = Infinity; } catch(_){}
       try {
-        sourceBuffer = mediaSource.addSourceBuffer(MIME);
-        sourceBuffer.mode = 'sequence';
+        const sb = sourceBuffer = ms.addSourceBuffer(MIME);
+        sb.mode = 'sequence';
 
-        sourceBuffer.addEventListener('updateend', () => {
-          processQueue();
+        sb.addEventListener('updateend', () => {
+          if (!started || sourceBuffer !== sb) return;
           maybeReduceLatency();
+          processQueue();
           maybeTrimOld();
         });
-        sourceBuffer.addEventListener('error', (e) => {
+        sb.addEventListener('error', (e) => {
+          if (!started || sourceBuffer !== sb) return;
           log('SourceBuffer error', e);
           recoverPipelineSoon();
         });
@@ -130,9 +140,11 @@
 
       if (trimmingTimer) clearInterval(trimmingTimer);
       trimmingTimer = setInterval(() => {
+        if (!started || mediaSource !== ms) return;
         maybeReduceLatency();
         maybeTrimOld();
       }, TRIM_INTERVAL_MS);
+      processQueue();
     });
 
     mediaSource.addEventListener('sourceended', () => log('MediaSource ended'));
@@ -140,26 +152,21 @@
   }
 
   function destroyMSE() {
-    try {
-      if (sourceBuffer) {
-        sourceBuffer.onupdateend = sourceBuffer.onerror = null;
-        if (mediaSource && mediaSource.readyState === 'open') {
-          try { sourceBuffer.abort(); } catch {}
-          try { mediaSource.removeSourceBuffer(sourceBuffer); } catch {}
-        }
-      }
-    } catch {}
-    sourceBuffer = null;
-
-    try {
-      if (mediaSource) {
-        mediaSource.onsourceopen = mediaSource.onsourceended = mediaSource.onsourceclose = null;
-        if (mediaSource.readyState === 'open') {
-          try { mediaSource.endOfStream(); } catch {}
-        }
-      }
-    } catch {}
+    // Invalidate listener closures before abort/endOfStream can dispatch events.
+    const oldSource = mediaSource;
+    const oldBuffer = sourceBuffer;
     mediaSource = null;
+    sourceBuffer = null;
+    try {
+      if (oldBuffer && oldSource && oldSource.readyState === 'open') {
+        try { oldBuffer.abort(); } catch {}
+        try { oldSource.removeSourceBuffer(oldBuffer); } catch {}
+      }
+      if (oldSource && oldSource.readyState === 'open') {
+        try { oldSource.endOfStream(); } catch {}
+      }
+    } catch {}
+    if (mediaURL) { URL.revokeObjectURL(mediaURL); mediaURL = null; }
 
     try {
       if (audioEl) {
@@ -172,10 +179,27 @@
 
   function startWorker(url) {
     if (worker) { try { worker.terminate(); } catch {} worker = null; }
-    worker = new Worker('audio-ws-worker.js');
+    const activeWorker = worker = new Worker(WORKER_URL);
+    let opened = false;
     worker.onmessage = (e) => {
+      if (!started || worker !== activeWorker) return;
       const { type } = e.data || {};
-      if (type === 'data') {
+      if (type === 'open') {
+        socketOpen = true;
+        if (opened) {
+          // A reconnect brings a new initialization segment and sequence timeline.
+          queue.length = 0;
+          queueBytes = 0;
+          appending = false;
+          setWorkerDropMode(false);
+          destroyMSE();
+          setupMSE();
+        }
+        opened = true;
+      } else if (type === 'close') {
+        socketOpen = false;
+        audioEl?.pause();
+      } else if (type === 'data') {
         const ab = e.data.buf;
         if (ab && ab.byteLength) enqueue(new Uint8Array(ab));
         processQueue();
@@ -187,6 +211,7 @@
   }
 
   function stopWorker() {
+    socketOpen = false;
     if (!worker) return;
     try { worker.postMessage({ type: 'stop' }); worker.terminate(); } catch {}
     worker = null;
@@ -240,8 +265,12 @@
     if (!sourceBuffer || !audioEl) return 0;
     const b = sourceBuffer.buffered;
     if (!b || b.length === 0) return 0;
-    const end = b.end(b.length - 1);
-    return Math.max(0, end - audioEl.currentTime);
+    const ct = audioEl.currentTime;
+    // A later disjoint range is not a reservoir available at the playhead.
+    for (let i = 0; i < b.length; i++) {
+      if (ct >= b.start(i) && ct <= b.end(i)) return b.end(i) - ct;
+    }
+    return 0;
   }
 
   function maybeTrimOld() {
@@ -261,26 +290,22 @@
   }
 
   function maybeReduceLatency() {
-    if (!sourceBuffer || !audioEl) return;
+    if (!started || !socketOpen || !sourceBuffer || !audioEl) return;
     const remain = getBufferedRemain();
-    if (remain > JUMP_ABOVE_SEC) {
-      const b = sourceBuffer.buffered;
-      try { audioEl.currentTime = b.end(b.length - 1) - TARGET_LATENCY_SEC; } catch {}
-      audioEl.playbackRate = 1.0;
-    } else if (remain > SPEED_UP_ABOVE_SEC) {
-      audioEl.playbackRate = CATCH_UP_RATE;
-    } else if (remain <= TARGET_LATENCY_SEC) {
-      audioEl.playbackRate = 1.0;
+    // Only an exceptional backlog warrants a jump; never chase ordinary jitter.
+    if (remain > MAX_LATENCY_SEC && !sourceBuffer.updating) {
+      try { audioEl.currentTime += remain - HARD_JUMP_SEC; } catch {}
     }
   }
 
   function recoverPipelineSoon() {
-    if (recovering) return;
-    recovering = true;
-    setTimeout(() => {
+    if (!started || recoveryTimer !== null) return;
+    const pendingGeneration = generation;
+    recoveryTimer = setTimeout(() => {
+      if (!started || pendingGeneration !== generation) return;
+      recoveryTimer = null;
       stopAudio();
       startAudio();
-      recovering = false;
     }, 800);
   }
 
@@ -293,18 +318,18 @@
     startWorker(window.audioWebsocketUrl);
 
     setupMediaSession();
-
-    ensureAudioEl().play().catch(()=>{});
   }
 
   function stopAudio() {
+    generation++;
+    if (recoveryTimer !== null) { clearTimeout(recoveryTimer); recoveryTimer = null; }
     if (trimmingTimer) { clearInterval(trimmingTimer); trimmingTimer = null; }
     stopWorker();
     destroyMSE();
 
     queue.length = 0;
     queueBytes = 0;
-    setWorkerDropMode(false);
+    dropRequested = false;
     appending = false;
 
     teardownMediaSession();
@@ -319,7 +344,10 @@
         artist: 'Live',
         album: 'TeslaAndroid'
       });
-      navigator.mediaSession.setActionHandler('play',  () => { audioEl?.play();  navigator.mediaSession.playbackState = 'playing'; });
+      navigator.mediaSession.setActionHandler('play',  () => {
+        if (started && socketOpen) audioEl?.play().catch(()=>{});
+        navigator.mediaSession.playbackState = 'playing';
+      });
       navigator.mediaSession.setActionHandler('pause', () => { audioEl?.pause(); navigator.mediaSession.playbackState = 'paused';  });
       navigator.mediaSession.playbackState = 'playing';
 

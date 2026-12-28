@@ -1,14 +1,16 @@
-# Tesla Android: certificate fix for testing
+# Tesla Android: self-renewing certificate and production HTML UI
 
 An unofficial fork of [tesla-android/android-vendor-tesla-android](https://github.com/tesla-android/android-vendor-tesla-android),
 not affiliated with the Tesla Android project or Tesla. It gives a Raspberry Pi running
 **Tesla Android 2026.22.1** a certificate that renews itself, so the car's browser does
 not stop working when the one built into a release expires.
 
-> **Tested on one real device so far, and not yet in a car.** It installs and gets its
-> certificate on a ready-made Compute Module 4 box running 2026.22.1. A regular Pi 4 and
-> automatic renewal on a device are untested. Back up your SD card first, and never test
-> while driving.
+> **Tested on one real device, including parked in-car trials.** It installs and gets its
+> certificate on a ready-made Compute Module 4 box running 2026.22.1. The owner accepted
+> the low-delay player in parked testing and approved promotion to production. The new root
+> URL has not yet been tested in the car; it reuses that same UI and player. A regular Pi 4
+> and automatic renewal on a device remain untested. This is not a universal hardware or
+> power-stability claim. Back up your SD card first, and never test while driving.
 
 ## What it changes
 
@@ -17,7 +19,8 @@ not stop working when the one built into a release expires.
 | Certificate | The Pi gets and renews its own certificate for `car.dashperch.com`, with no account needed |
 | Frozen video | The page recovers after a video decoder error |
 | Phone internet | The Pi can use your phone's hotspot while the car stays on the Pi's own Wi-Fi. Off until you set it up. **[Please leave it off for now](#use-your-phones-internet)** |
-| Late sound | Browser sound catches up after a stall instead of staying behind the picture |
+| Production HTML UI | Opens directly at `/`, without redirecting. Existing `/beta/` bookmarks still work; shared assets remain there internally |
+| Low-delay sound | Owner-accepted parked playback (`ea4e2d6`): immediate playback and original catch-up boundary, without forced one-second buffering or playback-speed changes. Root-URL in-car verification is still pending |
 | Security | Other web sites open in the car can no longer change settings, send touches or watch the screen. The touch, video, sound and GPS services can only be reached through the web server |
 | Settings service | No crash when hardware details cannot be read; no display restart when nothing changed |
 | Touch service | No crash when the touch device cannot be opened |
@@ -90,8 +93,8 @@ the normal Wi-Fi keeps working when the phone is not there.
 1. Install or update as described above, and restart the Pi.
 2. Turn on the phone's hotspot. On an iPhone, open **Settings > Personal Hotspot**, turn on
    **Allow Others to Join**, and leave that screen open until the Pi has connected.
-3. In the car's browser, open **`https://car.dashperch.com/beta/`** (or your own address with
-   `/beta/`). The normal page does not have this setting.
+3. In the car's browser, open **`https://car.dashperch.com`** (or your own address).
+   The production page includes this setting; `/beta/` is no longer required.
 4. Tap the gear, then **Settings > Phone Wi-Fi**. Enter the hotspot's name and password and
    tap **Connect**. The car may drop off the Pi's Wi-Fi for up to a minute.
 5. Unplug any network cable or LTE modem, because the Pi uses one internet connection at a time.
