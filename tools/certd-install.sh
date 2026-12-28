@@ -26,7 +26,11 @@ sh_() { adb shell "$1" < /dev/null; }
 hash_of() { if command -v sha256sum > /dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
 dev_hash() { sh_ "sha256sum $1 2>/dev/null" | cut -d' ' -f1; }
 # device path : file in this repo : sha256 in upstream 2026.22.1, the only version supported
+# Stock digests below come from upstream commit 6e139bf (2026.22.1).
 files=("$rc:init/init.tesla-android.rc:25653554362924ed58bcdb6fd3bed87fafaadbbec2d8f7d1b7f34ec57154192d"
+  "$www/index.html:services/lighttpd/www-default/index.html:d00c470d41d486448157a20dd86544bf14cd9240bf6670cf3dcd82e71a61836f"
+  "$www/beta/index.html:services/lighttpd/www-default/beta/index.html:42f405b430f103cbf90c658d3b77c08d6ae900c4cb93872cb435c65525520a3e"
+  "$www/flutter_service_worker.js:services/lighttpd/www-default/flutter_service_worker.js:b4a6c644fda903731748e7e02b113a57e0d320afb5ce770920d8ef325e6e27b5"
   "$conf:services/lighttpd/lighttpd.conf:9af1bebecf92d9ed0ac7f5ddec54b76fa27679afb76e32cfd2e835ca89e52c9a"
   "$shared:services/lighttpd/www-default/beta/js/core/shared.js:afa65f552c8d261b7a24760a1d5c057e93daf5f1f136c08fa31ab55a86076bce"
   "$www/beta/js/display/display-renderer-manager.js:services/lighttpd/www-default/beta/js/display/display-renderer-manager.js:3d3af0beb70b56c3fefa4f6c15f6c97669d8764ad7b09dd23b38b145c8db2388"
@@ -38,8 +42,8 @@ files=("$rc:init/init.tesla-android.rc:25653554362924ed58bcdb6fd3bed87fafaadbbec
 phone=/vendor/bin/tesla-android-phonewifi
 programs=(tesla-android-configuration-manager tesla-android-virtual-touchscreen)
 
-# Where the stock copy of a file is kept. Two files are both called audioplayback.js.
-saved() { case "$1" in */beta/js/audio/*) echo "$backup/beta_js_audio_${1##*/}" ;; *) echo "$backup/${1##*/}" ;; esac; }
+# Keep duplicate root/beta basenames separate; preserve existing audio backup names.
+saved() { case "$1" in */beta/index.html) echo "$backup/beta_index.html" ;; */beta/js/audio/*) echo "$backup/beta_js_audio_${1##*/}" ;; *) echo "$backup/${1##*/}" ;; esac; }
 
 connect() {
   adb get-state > /dev/null 2>&1 || die "adb needs exactly one connected Pi; see: adb devices"

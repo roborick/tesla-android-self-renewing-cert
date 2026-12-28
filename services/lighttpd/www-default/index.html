@@ -1,157 +1,185 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
-  <base href="/" />
-  <meta charset="UTF-8" />
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible" />
-  <meta name="description" content="" />
-  <title>Tesla Android</title>
-  <link rel="apple-touch-icon" sizes="57x57" href="icons/apple-icon-57x57.png" />
-  <link rel="apple-touch-icon" sizes="60x60" href="icons/apple-icon-60x60.png" />
-  <link rel="apple-touch-icon" sizes="72x72" href="icons/apple-icon-72x72.png" />
-  <link rel="apple-touch-icon" sizes="76x76" href="icons/apple-icon-76x76.png" />
-  <link rel="apple-touch-icon" sizes="114x114" href="icons/apple-icon-114x114.png" />
-  <link rel="apple-touch-icon" sizes="120x120" href="icons/apple-icon-120x120.png" />
-  <link rel="apple-touch-icon" sizes="144x144" href="icons/apple-icon-144x144.png" />
-  <link rel="apple-touch-icon" sizes="152x152" href="icons/apple-icon-152x152.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-icon-180x180.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/android-icon-192x192.png" />
-  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32x32.png" />
-  <link rel="icon" type="image/png" sizes="96x96" href="icons/favicon-96x96.png" />
-  <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16x16.png" />
-  <link rel="manifest" href="icons/manifest.json" />
-  <meta name="msapplication-TileColor" content="#ffffff" />
-  <meta name="msapplication-TileImage" content="icons/ms-icon-144x144.png" />
-  <meta name="theme-color" content="#ffffff" />
-  <script src="audioplayback.js"></script>
-  <style>
-    body {
-      inset: 0; overflow: hidden; margin: 0; padding: 0; position: fixed;
-      background-color: #ffffff;
-    }
-    @media (prefers-color-scheme: dark) { body { background-color: #303030; } }
-
-    #loading {
-      align-items: center; display: flex; height: 100%;
-      justify-content: center; width: 100%;
-    }
-    #loading img {
-      animation: 1s ease-in-out 0s infinite alternate breathe;
-      transition: opacity 0.4s; border-radius: 20px;
-    }
-    #loading.init_done img {
-      animation: 0.33s ease-in-out 0s 1 forwards zooooom;
-      opacity: 0.05;
-    }
-    @keyframes breathe { from { transform: scale(1); } to { transform: scale(0.95); } }
-    @keyframes zooooom { from { transform: scale(1); } to { transform: scale(10); } }
-  </style>
-</head>
-<body>
-<div id="loading">
-  <img src="icons/android-icon-192x192.png" alt="Loading indicator..." />
-</div>
-
-<script>
-    (()=>{var L=()=>navigator.vendor==="Google Inc."||navigator.agent==="Edg/",E=()=>typeof ImageDecoder>"u"?!1:L(),P=()=>typeof Intl.v8BreakIterator<"u"&&typeof Intl.Segmenter<"u",W=()=>{let a=[0,97,115,109,1,0,0,0,1,5,1,95,1,120,0];return WebAssembly.validate(new Uint8Array(a))},w={hasImageCodecs:E(),hasChromiumBreakIterators:P(),supportsWasmGC:W(),crossOriginIsolated:window.crossOriginIsolated};function d(...a){return new URL(_(...a),document.baseURI).toString()}function _(...a){return a.filter(t=>!!t).map((t,i)=>i===0?S(t):j(S(t))).filter(t=>t.length).join("/")}function j(a){let t=0;for(;t<a.length&&a.charAt(t)==="/";)t++;return a.substring(t)}function S(a){let t=a.length;for(;t>0&&a.charAt(t-1)==="/";)t--;return a.substring(0,t)}function T(a,t){return a.canvasKitBaseUrl?a.canvasKitBaseUrl:t.engineRevision&&!t.useLocalCanvasKit?_("https://www.gstatic.com/flutter-canvaskit",t.engineRevision):"canvaskit"}var v=class{constructor(){this._scriptLoaded=!1}setTrustedTypesPolicy(t){this._ttPolicy=t}async loadEntrypoint(t){let{entrypointUrl:i=d("main.dart.js"),onEntrypointLoaded:r,nonce:e}=t||{};return this._loadJSEntrypoint(i,r,e)}async load(t,i,r,e,n){n??=o=>{o.initializeEngine(r).then(l=>l.runApp())};let{entryPointBaseUrl:s}=r;if(t.compileTarget==="dart2wasm")return this._loadWasmEntrypoint(t,i,s,n);{let o=t.mainJsPath??"main.dart.js",l=d(s,o);return this._loadJSEntrypoint(l,n,e)}}didCreateEngineInitializer(t){typeof this._didCreateEngineInitializerResolve=="function"&&(this._didCreateEngineInitializerResolve(t),this._didCreateEngineInitializerResolve=null,delete _flutter.loader.didCreateEngineInitializer),typeof this._onEntrypointLoaded=="function"&&this._onEntrypointLoaded(t)}_loadJSEntrypoint(t,i,r){let e=typeof i=="function";if(!this._scriptLoaded){this._scriptLoaded=!0;let n=this._createScriptTag(t,r);if(e)console.debug("Injecting <script> tag. Using callback."),this._onEntrypointLoaded=i,document.head.append(n);else return new Promise((s,o)=>{console.debug("Injecting <script> tag. Using Promises. Use the callback approach instead!"),this._didCreateEngineInitializerResolve=s,n.addEventListener("error",o),document.head.append(n)})}}async _loadWasmEntrypoint(t,i,r,e){if(!this._scriptLoaded){this._scriptLoaded=!0,this._onEntrypointLoaded=e;let{mainWasmPath:n,jsSupportRuntimePath:s}=t,o=d(r,n),l=d(r,s);this._ttPolicy!=null&&(l=this._ttPolicy.createScriptURL(l));let c=(await import(l)).compileStreaming(fetch(o)),f;t.renderer==="skwasm"?f=(async()=>{let m=await i.skwasm;return window._flutter_skwasmInstance=m,{skwasm:m.wasmExports,skwasmWrapper:m,ffi:{memory:m.wasmMemory}}})():f=Promise.resolve({}),await(await(await c).instantiate(await f)).invokeMain()}}_createScriptTag(t,i){let r=document.createElement("script");r.type="application/javascript",i&&(r.nonce=i);let e=t;return this._ttPolicy!=null&&(e=this._ttPolicy.createScriptURL(t)),r.src=e,r}};async function b(a,t,i){if(t<0)return a;let r,e=new Promise((n,s)=>{r=setTimeout(()=>{s(new Error(`${i} took more than ${t}ms to resolve. Moving on.`,{cause:b}))},t)});return Promise.race([a,e]).finally(()=>{clearTimeout(r)})}var y=class{setTrustedTypesPolicy(t){this._ttPolicy=t}loadServiceWorker(t){if(!t)return console.debug("Null serviceWorker configuration. Skipping."),Promise.resolve();if(!("serviceWorker"in navigator)){let o="Service Worker API unavailable.";return window.isSecureContext||(o+=`
-The current context is NOT secure.`,o+=`
-Read more: https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts`),Promise.reject(new Error(o))}let{serviceWorkerVersion:i,serviceWorkerUrl:r=d(`flutter_service_worker.js?v=${i}`),timeoutMillis:e=4e3}=t,n=r;this._ttPolicy!=null&&(n=this._ttPolicy.createScriptURL(n));let s=navigator.serviceWorker.register(n).then(o=>this._getNewServiceWorker(o,i)).then(this._waitForServiceWorkerActivation);return b(s,e,"prepareServiceWorker")}async _getNewServiceWorker(t,i){if(!t.active&&(t.installing||t.waiting))return console.debug("Installing/Activating first service worker."),t.installing||t.waiting;if(t.active.scriptURL.endsWith(i))return console.debug("Loading from existing service worker."),t.active;{let r=await t.update();return console.debug("Updating service worker."),r.installing||r.waiting||r.active}}async _waitForServiceWorkerActivation(t){if(!t||t.state==="activated")if(t){console.debug("Service worker already active.");return}else throw new Error("Cannot activate a null service worker!");return new Promise((i,r)=>{t.addEventListener("statechange",()=>{t.state==="activated"&&(console.debug("Activated new service worker."),i())})})}};var g=class{constructor(t,i="flutter-js"){let r=t||[/\.js$/,/\.mjs$/];window.trustedTypes&&(this.policy=trustedTypes.createPolicy(i,{createScriptURL:function(e){if(e.startsWith("blob:"))return e;let n=new URL(e,window.location),s=n.pathname.split("/").pop();if(r.some(l=>l.test(s)))return n.toString();console.error("URL rejected by TrustedTypes policy",i,":",e,"(download prevented)")}}))}};var k=a=>{let t=WebAssembly.compileStreaming(fetch(a));return(i,r)=>((async()=>{let e=await t,n=await WebAssembly.instantiate(e,i);r(n,e)})(),{})};var I=(a,t,i,r)=>(window.flutterCanvasKitLoaded=(async()=>{if(window.flutterCanvasKit)return window.flutterCanvasKit;let e=i.hasChromiumBreakIterators&&i.hasImageCodecs;if(!e&&t.canvasKitVariant=="chromium")throw"Chromium CanvasKit variant specifically requested, but unsupported in this browser";let n=e&&t.canvasKitVariant!=="full",s=r;n&&(s=d(s,"chromium"));let o=d(s,"canvaskit.js");a.flutterTT.policy&&(o=a.flutterTT.policy.createScriptURL(o));let l=k(d(s,"canvaskit.wasm")),p=await import(o);return window.flutterCanvasKit=await p.default({instantiateWasm:l}),window.flutterCanvasKit})(),window.flutterCanvasKitLoaded);var U=async(a,t,i,r)=>{let e=d(r,"skwasm.js"),n=e;a.flutterTT.policy&&(n=a.flutterTT.policy.createScriptURL(n));let s=k(d(r,"skwasm.wasm"));return await(await import(n)).default({instantiateWasm:s,locateFile:(l,p)=>{let c=p+l;return c.endsWith(".worker.js")?URL.createObjectURL(new Blob([`importScripts('${c}');`],{type:"application/javascript"})):c},mainScriptUrlOrBlob:e})};var C=class{async loadEntrypoint(t){let{serviceWorker:i,...r}=t||{},e=new g,n=new y;n.setTrustedTypesPolicy(e.policy),await n.loadServiceWorker(i).catch(o=>{console.warn("Exception while loading service worker:",o)});let s=new v;return s.setTrustedTypesPolicy(e.policy),this.didCreateEngineInitializer=s.didCreateEngineInitializer.bind(s),s.loadEntrypoint(r)}async load({serviceWorkerSettings:t,onEntrypointLoaded:i,nonce:r,config:e}={}){e??={};let n=_flutter.buildConfig;if(!n)throw"FlutterLoader.load requires _flutter.buildConfig to be set";let s=u=>{switch(u){case"skwasm":return w.crossOriginIsolated&&w.hasChromiumBreakIterators&&w.hasImageCodecs&&w.supportsWasmGC;default:return!0}},o=(u,m)=>{switch(u.renderer){case"auto":return m=="canvaskit"||m=="html";default:return u.renderer==m}},l=u=>u.compileTarget==="dart2wasm"&&!w.supportsWasmGC||e.renderer&&!o(u,e.renderer)?!1:s(u.renderer),p=n.builds.find(l);if(!p)throw"FlutterLoader could not find a build compatible with configuration and environment.";let c={};c.flutterTT=new g,t&&(c.serviceWorkerLoader=new y,c.serviceWorkerLoader.setTrustedTypesPolicy(c.flutterTT.policy),await c.serviceWorkerLoader.loadServiceWorker(t).catch(u=>{console.warn("Exception while loading service worker:",u)}));let f=T(e,n);p.renderer==="canvaskit"?c.canvasKit=I(c,e,w,f):p.renderer==="skwasm"&&(c.skwasm=U(c,e,w,f));let h=new v;return h.setTrustedTypesPolicy(c.flutterTT.policy),this.didCreateEngineInitializer=h.didCreateEngineInitializer.bind(h),h.load(p,c,e,r,i)}};window._flutter||(window._flutter={});window._flutter.loader||(window._flutter.loader=new C);})();
-//# sourceMappingURL=flutter.js.map
-
-    if (!window._flutter) {
-  window._flutter = {};
-}
-_flutter.buildConfig = {"engineRevision":"82bd5b7209295a5b7ff8cae0df96e7870171e3a5","builds":[{"compileTarget":"dart2js","renderer":"html","mainJsPath":"main.dart.js"}],"useLocalCanvasKit":true};
-
-
-    var loading = document.querySelector("#loading");
-    _flutter.loader.load({
-      onEntrypointLoaded: async function(engineInitializer) {
-        const appRunner = await engineInitializer.initializeEngine({
-          renderer: "canvaskit",
-          canvasKitBaseUrl: "/canvaskit/",
-        });
-        window.setTimeout(function () { loading.remove(); }, 200);
-        await appRunner.runApp();
-      }
-    });
-  </script>
-
-<script>
-    (function () {
-      let AUDIO_STATE = 'stopped'; // 'stopped' | 'playing'
-      let wired = false;
-
-      function emitState(next) {
-        try { window.dispatchEvent(new CustomEvent('audio-state', { detail: String(next) })); } catch (_) {}
-      }
-      function setState(next) {
-        if (AUDIO_STATE === next) return;
-        AUDIO_STATE = next;
-        emitState(next);
-      }
-      window.getAudioState = function getAudioState() { return AUDIO_STATE; };
-
-      function wireAudioElementEvents() {
-        if (wired) return;
-        const el = window.__liveAudioEl || document.querySelector('audio');
-        if (!el) return;
-
-        const toStopped = () => setState('stopped');
-        const toPlaying = () => setState('playing');
-
-        el.addEventListener('play', toPlaying);
-        el.addEventListener('playing', toPlaying);
-
-        el.addEventListener('pause', toStopped);
-        el.addEventListener('ended', toStopped);
-        el.addEventListener('error', toStopped);
-        el.addEventListener('emptied', toStopped);
-        el.addEventListener('stalled', () => {});
-
-        wired = true;
-      }
-
-      window.addEventListener('audio-el-created', wireAudioElementEvents);
-      const pollId = setInterval(() => {
-        if (wired) { clearInterval(pollId); return; }
-        wireAudioElementEvents();
-        if (wired) clearInterval(pollId);
-      }, 250);
-
-      window.setupAudioConfig = function setupAudioConfig(configObj) {
-        let cfg = configObj;
-        if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg); } catch (_) { cfg = null; } }
-        if (!cfg || typeof cfg !== 'object') return;
-
-        window.audioWebsocketUrl = cfg.audioWebsocketUrl;
-        try { if (typeof setAudioEnabled === 'function') setAudioEnabled(String(cfg.isAudioEnabled) !== 'false'); } catch(_){}
-        try { if (typeof setAudioVolume === 'function') setAudioVolume(Number(cfg.audioVolume ?? 1) || 1); } catch(_){}
-      };
-
-      window.startAudioFromGesture = function startAudioFromGesture() {
-        try { if (typeof primeAudioFromGesture === 'function') primeAudioFromGesture(); } catch(_){}
-        try { if (typeof startAudioPlayback === 'function') startAudioPlayback(); } catch(_){}
-        setState('playing');
-        wireAudioElementEvents();
-      };
-
-      window.stopAudio = function stopAudio() {
-        try { if (typeof stopAudioPlayback === 'function') stopAudioPlayback(); } catch(_){}
-        setState('stopped');
-      };
-
-      window.addEventListener('message', (e) => {
-        if (typeof e.data === 'string') {
-          try {
-            const maybe = JSON.parse(e.data);
-            if (maybe && typeof maybe === 'object' && 'audioWebsocketUrl' in maybe) {
-              window.setupAudioConfig(maybe);
-            }
-          } catch(_) {}
+  <base href="/beta/" />
+  <!-- Root cache update: start -->
+  <script>
+    (async function () {
+      if (!('serviceWorker' in navigator)) return;
+      try {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        for (const registration of registrations) {
+          if (registration.scope !== location.origin + '/') continue;
+          const worker = registration.active || registration.waiting || registration.installing;
+          if (!worker) continue;
+          const url = new URL(worker.scriptURL);
+          if (url.origin === location.origin && url.pathname === '/flutter_service_worker.js') {
+            await registration.update();
+          }
         }
-      });
+      } catch (_) {
+        // Cache updates are best-effort; never block the accepted UI.
+      }
     })();
   </script>
+  <!-- Root cache update: end -->
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Tesla Android</title>
+  <link rel="icon" type="image/png" href="./assets/tesla-android-logo.png" />
+  <link rel="shortcut icon" type="image/png" href="./assets/tesla-android-logo.png" />
+  <link rel="apple-touch-icon" href="./assets/tesla-android-logo.png" />
+
+  <link rel="stylesheet" href="./css/app.css?release=root-20261227" />
+
+
+  <script defer src="./js/vendor/reconnecting/reconnecting-websocket.js?release=root-20261227"></script>
+  <script defer src="./js/gps/estimator.js?release=root-20261227"></script>
+  <script defer src="./js/audio/audioplayback.js?release=root-20261227"></script>
+
+  <script defer src="./js/core/shared.js?release=root-20261227"></script>
+  <script defer src="./js/core/api-client.js?release=root-20261227"></script>
+  <script defer src="./js/display/display-renderer-manager.js?release=root-20261227"></script>
+  <script defer src="./js/display/display-controller.js?release=root-20261227"></script>
+  <script defer src="./js/touchscreen/touchscreen-controller.js?release=root-20261227"></script>
+  <script defer src="./js/gps/gps-controller.js?release=root-20261227"></script>
+  <script defer src="./js/audio/audio-controller.js?release=root-20261227"></script>
+  <script defer src="./js/release-notes/release-notes-data.js?release=root-20261227"></script>
+  <script defer src="./js/release-notes/release-notes-controller.js?release=root-20261227"></script>
+  <script defer src="./js/settings/settings-controller.js?release=root-20261227"></script>
+  <script defer src="./js/home/home-controller.js?release=root-20261227"></script>
+  <script defer src="./js/shell/shell-controller.js?release=root-20261227"></script>
+  <script defer src="./js/core/app.js?release=root-20261227"></script>
+</head>
+<body>
+  <div id="connectivity-banner" hidden role="status" aria-live="polite">
+    <span class="material-symbols-rounded connectivity-banner-icon">wifi_off</span>
+    <span id="connectivity-banner-text">
+      Connection with Tesla Android services lost. The app will restart when it comes back.
+    </span>
+  </div>
+
+  <section id="home-shell">
+    <div id="home-stage" aria-label="Tesla Android virtual display">
+      <div id="display-root">
+        <img id="image" alt="" />
+        <canvas id="canvas"></canvas>
+        <div id="touch-layer" aria-hidden="true"></div>
+      </div>
+      <div id="display-loading" aria-live="polite" aria-label="Loading display" hidden>
+        <svg class="loading-spinner" viewBox="0 0 66 66" role="presentation" aria-hidden="true">
+          <circle class="loading-spinner-circle" cx="33" cy="33" r="28"></circle>
+        </svg>
+      </div>
+
+      <div id="home-controls">
+        <button id="home-audio-button" class="home-control-button" type="button" title="Toggle audio">
+          <span class="material-symbols-rounded home-control-icon">volume_off</span>
+        </button>
+        <button id="home-update-button" class="home-control-button update" type="button" title="Open updater" hidden>
+          <span class="material-symbols-rounded home-control-icon">download</span>
+        </button>
+        <button id="home-settings-button" class="home-control-button" type="button" title="Open app pages">
+          <span class="material-symbols-rounded home-control-icon">settings</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-shell" hidden>
+    <header class="app-bar">
+      <h1 id="app-title">About</h1>
+    </header>
+
+    <main id="panel-content">
+      <section id="page-about" class="panel-page">
+        <div class="page-center">
+          <div class="about-content">
+            <img class="about-logo" src="./assets/tesla-android-logo.png" alt="Tesla Android logo" />
+            <div class="about-version-label">Version</div>
+            <div class="about-version-value" data-app-version></div>
+            <div class="about-message">
+              Tesla Android (2nd generation) hardware is now available.
+              Retrofits are available for 1st generation devices.
+              More details on https://teslaandroid.com
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="page-release-notes" class="panel-page" hidden>
+        <div class="release-layout">
+          <div id="release-versions"></div>
+          <div id="release-details"></div>
+        </div>
+      </section>
+
+      <section id="page-donations" class="panel-page" hidden>
+        <div class="page-center">
+          <div class="donation-content">
+            <div class="donation-text">
+              Thank you for considering a donation to support the ongoing development of Tesla Android. As a community-founded project, your contribution can truly make a difference!
+            </div>
+            <img
+              class="donation-qr"
+              alt="Donations QR code"
+              src="./assets/donations-qr.svg"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section id="page-settings" class="panel-page" hidden>
+        <div class="settings-layout">
+          <aside id="settings-sidebar"></aside>
+          <div class="settings-content-wrap">
+            <div id="settings-banner" hidden>
+              <span id="settings-banner-text"></span>
+              <button id="settings-banner-action" type="button">Apply</button>
+            </div>
+            <div id="settings-content"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button class="bottom-nav-button" data-page="home" type="button">
+        <span class="material-symbols-rounded bottom-nav-icon">android</span>
+        <span class="bottom-nav-label">Android OS</span>
+      </button>
+      <button class="bottom-nav-button" data-page="about" type="button">
+        <span class="material-symbols-rounded bottom-nav-icon">info_outline</span>
+        <span class="bottom-nav-label">About</span>
+      </button>
+      <button class="bottom-nav-button" data-page="releaseNotes" type="button">
+        <span class="material-symbols-rounded bottom-nav-icon">notes</span>
+        <span class="bottom-nav-label">Release Notes</span>
+      </button>
+      <button class="bottom-nav-button" data-page="donations" type="button">
+        <span class="material-symbols-rounded bottom-nav-icon">monetization_on</span>
+        <span class="bottom-nav-label">Donations</span>
+      </button>
+      <button class="bottom-nav-button" data-page="settings" type="button">
+        <span class="material-symbols-rounded bottom-nav-icon">settings</span>
+        <span class="bottom-nav-label">Settings</span>
+      </button>
+    </nav>
+  </section>
+
+  <div id="display-type-dialog" hidden>
+    <div class="dialog-card">
+      <h2>Display Type</h2>
+      <p>
+        Are you using a rear display?<br />
+        Certain features won't function on the main screen in motion.<br />
+        You can change the selection in Tesla Android Settings.
+      </p>
+      <div class="dialog-actions">
+        <button id="main-display-button" class="primary" type="button">MAIN DISPLAY</button>
+        <button id="rear-display-button" type="button">REAR DISPLAY</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
