@@ -11,10 +11,10 @@
   const KEEP_TAIL_SEC       = 0.20;
   const TRIM_AFTER_SEC      = 4.0;
 
-  // Keep a steady reservoir instead of repeatedly speeding up or seeking near live.
-  // Measure playable media time: initialization packets do not count as sound.
-  const RESERVOIR_SEC       = 1.0;
-  const MAX_BUFFER_SEC      = 2.0;
+  // Match test A: play immediately at normal speed. Only a large backlog seeks.
+  // No fixed startup/rebuffer delay is imposed on top of browser buffering.
+  const MAX_LATENCY_SEC     = 1.0;
+  const HARD_JUMP_SEC       = 0.10;
 
   let isAudioEnabled = true;
   let audioVolume = 1.0;
@@ -34,7 +34,6 @@
   let trimmingTimer = null;
   let recoveryTimer = null;
   let generation = 0;
-  let holding = true;
   let mediaURL = null;
 
   let audioCtx = null;
@@ -55,7 +54,6 @@
       ensureAudioEl();
       resumeAudioContextIfNeeded();
       audioEl.play().catch(()=>{});
-      if (holding || !started) audioEl.pause();
     } catch(_) {}
   };
 
@@ -75,7 +73,7 @@
 
     audioEl = document.createElement('audio');
     audioEl.playsInline = true;
-    audioEl.autoplay = false;
+    audioEl.autoplay = true;
     audioEl.controls = false;
     audioEl.muted = false;
     audioEl.crossOrigin = "anonymous";
@@ -85,11 +83,6 @@
     window.__liveAudioEl = audioEl;
     try { window.dispatchEvent(new CustomEvent('audio-el-created')); } catch {}
 
-    audioEl.addEventListener('waiting', () => {
-      if (!started || audioEl.seeking || getBufferedRemain() > 0.1) return;
-      holding = true;
-      audioEl.pause();
-    });
     audioEl.addEventListener('error', () => {
       recoverPipelineSoon();
     });
@@ -113,13 +106,13 @@
   }
 
   function setupMSE() {
-    holding = true;
     const ms = mediaSource = new MediaSource();
     const el = ensureAudioEl();
     el.pause();
     mediaURL = URL.createObjectURL(ms);
     el.src = mediaURL;
     el.load();
+    el.play().catch(()=>{});
 
     ms.addEventListener('sourceopen', () => {
       if (!started || mediaSource !== ms || sourceBuffer) return;
@@ -130,7 +123,7 @@
 
         sb.addEventListener('updateend', () => {
           if (!started || sourceBuffer !== sb) return;
-          maintainReservoir();
+          maybeReduceLatency();
           processQueue();
           maybeTrimOld();
         });
@@ -148,7 +141,7 @@
       if (trimmingTimer) clearInterval(trimmingTimer);
       trimmingTimer = setInterval(() => {
         if (!started || mediaSource !== ms) return;
-        maintainReservoir();
+        maybeReduceLatency();
         maybeTrimOld();
       }, TRIM_INTERVAL_MS);
       processQueue();
@@ -205,7 +198,6 @@
         opened = true;
       } else if (type === 'close') {
         socketOpen = false;
-        holding = true;
         audioEl?.pause();
       } else if (type === 'data') {
         const ab = e.data.buf;
@@ -297,16 +289,12 @@
     }
   }
 
-  function maintainReservoir() {
+  function maybeReduceLatency() {
     if (!started || !socketOpen || !sourceBuffer || !audioEl) return;
     const remain = getBufferedRemain();
     // Only an exceptional backlog warrants a jump; never chase ordinary jitter.
-    if (remain > MAX_BUFFER_SEC) {
-      try { audioEl.currentTime += remain - RESERVOIR_SEC; } catch {}
-    }
-    if (holding && remain >= RESERVOIR_SEC) {
-      holding = false;
-      audioEl.play().catch(()=>{});
+    if (remain > MAX_LATENCY_SEC && !sourceBuffer.updating) {
+      try { audioEl.currentTime += remain - HARD_JUMP_SEC; } catch {}
     }
   }
 
@@ -335,7 +323,6 @@
   function stopAudio() {
     generation++;
     if (recoveryTimer !== null) { clearTimeout(recoveryTimer); recoveryTimer = null; }
-    holding = true;
     if (trimmingTimer) { clearInterval(trimmingTimer); trimmingTimer = null; }
     stopWorker();
     destroyMSE();
@@ -358,7 +345,7 @@
         album: 'TeslaAndroid'
       });
       navigator.mediaSession.setActionHandler('play',  () => {
-        if (started && !holding) audioEl?.play().catch(()=>{});
+        if (started && socketOpen) audioEl?.play().catch(()=>{});
         navigator.mediaSession.playbackState = 'playing';
       });
       navigator.mediaSession.setActionHandler('pause', () => { audioEl?.pause(); navigator.mediaSession.playbackState = 'paused';  });

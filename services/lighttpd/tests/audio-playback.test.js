@@ -77,60 +77,55 @@ function harness(file) {
 }
 
 for (const file of players) {
-  test(`${file}: startup waits for a second of decoded media, not init or packet count`, () => {
+  test(`${file}: starts immediately without a forced one-second hold`, () => {
     const h = harness(file); h.start()
     assert.equal(h.workers[0].url, new URL('audio-ws-worker.js', `https://example.invalid/${file}`).href)
-    assert.equal(h.audio.paused, true, 'startup must not play an empty reservoir')
-    h.data(); h.sources[0].sb.complete([]) // initialization has no playable duration
-    for (let i = 1; i <= 30; i++) h.appendTo(i * 0.03)
-    assert.equal(h.audio.paused, true, 'many small packets are still less than one second')
-    h.appendTo(1.01)
+    assert.equal(h.audio.paused, false, 'request playback immediately, let browser handle readiness')
+    h.data(); h.sources[0].sb.complete([])
+    h.appendTo(0.12)
     assert.equal(h.audio.paused, false)
     assert.deepEqual(h.seeks, [])
     assert.deepEqual(h.rates, [])
   })
 
-  test(`${file}: real underrun refills; normal steady audio never seeks or changes rate`, () => {
-    const h = harness(file); h.start(); h.appendTo(1.1)
-    for (let i = 1; i <= 100; i++) { h.audio.time = i; h.appendTo(i + 1.1) }
-    h.audio.emit('waiting') // a spurious event with ample reserve must not pause
+  test(`${file}: waiting never imposes another fixed delay or changes speed`, () => {
+    const h = harness(file); h.start(); h.appendTo(0.25)
+    for (let i = 1; i <= 100; i++) { h.audio.time = i; h.appendTo(i + 0.25) }
+    h.audio.time = 100.25; h.audio.emit('waiting')
+    assert.equal(h.audio.paused, false, 'native waiting must not be converted into an application pause')
+    h.appendTo(100.37)
     assert.equal(h.audio.paused, false)
-    assert.deepEqual(h.seeks, [])
-    assert.deepEqual(h.rates, [])
-    h.audio.time = 101.08; h.audio.emit('waiting')
-    assert.equal(h.audio.paused, true, 'underrun must hold playback during refill')
-    h.appendTo(101.8); assert.equal(h.audio.paused, true)
-    h.appendTo(102.1); assert.equal(h.audio.paused, false)
     assert.deepEqual(h.seeks, [])
     assert.deepEqual(h.rates, [])
   })
 
-  test(`${file}: excess latency alone seeks back to one second; old media is trimmed`, () => {
-    const h = harness(file); h.start(); h.appendTo(1.1)
-    h.audio.time = 10; h.appendTo(12)
-    assert.deepEqual(h.seeks, [], 'two seconds is not yet overflow')
-    h.appendTo(12.2)
-    assert.deepEqual(h.seeks, [11.2])
+  test(`${file}: matches test-A catch-up boundary, never ordinary jitter`, () => {
+    const h = harness(file); h.start(); h.appendTo(0.25)
+    h.audio.time = 10; h.appendTo(10.65)
+    assert.deepEqual(h.seeks, [], 'adaptive candidate would already jump here')
+    h.appendTo(11)
+    assert.deepEqual(h.seeks, [], 'test A permits up to one second without seeking')
+    h.appendTo(11.2)
+    assert.deepEqual(h.seeks, [11.1], 'test A jumps near live only above one second')
     assert.deepEqual(h.rates, [])
-    h.sources[0].sb.complete([[9.8, 12.2]])
+    h.sources[0].sb.complete([[9.8, 11.2]])
     assert.ok(h.sources[0].sb.removes.length > 0)
   })
 
-  test(`${file}: socket reconnect resets the reservoir in the same worker`, () => {
-    const h = harness(file); h.start(); h.appendTo(1.1)
+  test(`${file}: reconnect replaces the timeline without adding a startup hold`, () => {
+    const h = harness(file); h.start(); h.appendTo(0.25)
     const worker = h.workers[0], old = h.sources[0].sb
     worker.send({ type: 'close' })
     for (const tick of h.intervals.values()) tick()
-    assert.equal(h.audio.paused, true, 'closed socket must not release the old reservoir')
-    worker.send({ type: 'open' })
     assert.equal(h.audio.paused, true)
+    worker.send({ type: 'open' })
+    assert.equal(h.audio.paused, false)
     assert.equal(h.workers.length, 1)
     assert.equal(h.sources.length, 2)
     h.sources[1].open(); h.data(); h.sources[1].sb.complete([])
-    h.appendTo(0.8); assert.equal(h.audio.paused, true)
-    old.complete([[0, 5]]) // a retired source may still deliver callbacks
-    assert.equal(h.audio.paused, true)
-    h.appendTo(1.01); assert.equal(h.audio.paused, false)
+    old.complete([[0, 5]])
+    assert.deepEqual(h.seeks, [], 'retired source must not affect new playback')
+    h.appendTo(0.12); assert.equal(h.audio.paused, false)
   })
 
   test(`${file}: stop cancels recovery and fences retired source/worker callbacks`, () => {
@@ -150,18 +145,18 @@ for (const file of players) {
     delayedRecovery(); oldWorker.send({ type: 'open' }); oldBuffer.emit('error')
     assert.equal(h.sources.length, 2)
     assert.equal(h.timers.size, 0)
-    h.appendTo(0.5); assert.equal(h.audio.paused, true)
-    h.appendTo(1.1); assert.equal(h.audio.paused, false)
+    h.appendTo(0.12); assert.equal(h.audio.paused, false)
+    h.appendTo(0.25); assert.equal(h.audio.paused, false)
   })
 
-  test(`${file}: recovery restarts once with a fresh startup hold`, () => {
+  test(`${file}: recovery restarts once without forced buffering`, () => {
     const h = harness(file); h.start(); h.appendTo(1.1)
     h.audio.emit('error'); h.audio.emit('error')
     assert.equal(h.timers.size, 1); h.runTimers()
     assert.equal(h.sources.length, 2); assert.equal(h.workers.length, 2)
     h.sources[1].open(); h.workers[1].send({ type: 'open' })
-    h.appendTo(0.5); assert.equal(h.audio.paused, true)
-    h.appendTo(1.1); assert.equal(h.audio.paused, false)
+    h.appendTo(0.12); assert.equal(h.audio.paused, false)
+    h.appendTo(0.25); assert.equal(h.audio.paused, false)
   })
 
   test(`${file}: queued media before sourceopen drains and byte backlog stays bounded`, () => {
@@ -172,7 +167,7 @@ for (const file of players) {
     for (let i = 0; i < 10; i++) sb.complete([[0, 0.1]])
     assert.ok(sb.appends.length > 0, 'sourceopen must drain already queued packets')
     assert.ok(sb.appends.reduce((n, bytes) => n + bytes.byteLength, 0) <= 2 * 1024 * 1024)
-    assert.equal(h.audio.paused, true)
+    assert.equal(h.audio.paused, false)
   })
 }
 

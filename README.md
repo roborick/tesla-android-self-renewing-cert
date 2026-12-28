@@ -17,7 +17,7 @@ not stop working when the one built into a release expires.
 | Certificate | The Pi gets and renews its own certificate for `car.dashperch.com`, with no account needed |
 | Frozen video | The page recovers after a video decoder error |
 | Phone internet | The Pi can use your phone's hotspot while the car stays on the Pi's own Wi-Fi. Off until you set it up. **[Please leave it off for now](#use-your-phones-internet)** |
-| Sound continuity (candidate) | Keeps about one second of sound buffered instead of repeatedly chasing live playback. This adds roughly one second of sound delay; final in-car validation is pending |
+| Low-delay sound (candidate) | Restores test A's immediate playback and original catch-up boundary without forced one-second buffering or playback-speed changes. Final in-car validation is pending |
 | Security | Other web sites open in the car can no longer change settings, send touches or watch the screen. The touch, video, sound and GPS services can only be reached through the web server |
 | Settings service | No crash when hardware details cannot be read; no display restart when nothing changed |
 | Touch service | No crash when the touch device cannot be opened |
