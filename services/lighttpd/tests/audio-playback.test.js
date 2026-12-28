@@ -179,3 +179,12 @@ for (const file of players) {
 test('default and beta player bytes match, including location-relative worker selection', () => {
   assert.equal(fs.readFileSync(path.join(root, players[0]), 'utf8'), fs.readFileSync(path.join(root, players[1]), 'utf8'))
 })
+
+test('service-worker resource hashes invalidate both old audio players', () => {
+  const crypto = require('node:crypto')
+  const manifest = fs.readFileSync(path.join(root, 'flutter_service_worker.js'), 'utf8')
+  for (const file of players) {
+    const digest = crypto.createHash('md5').update(fs.readFileSync(path.join(root, file))).digest('hex')
+    assert.ok(manifest.includes(`"${file}": "${digest}"`), `stale cache hash: ${file}`)
+  }
+})

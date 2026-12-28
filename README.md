@@ -5,10 +5,10 @@ not affiliated with the Tesla Android project or Tesla. It gives a Raspberry Pi 
 **Tesla Android 2026.22.1** a certificate that renews itself, so the car's browser does
 not stop working when the one built into a release expires.
 
-> **Tested on one real device so far, and not yet in a car.** It installs and gets its
-> certificate on a ready-made Compute Module 4 box running 2026.22.1. A regular Pi 4 and
-> automatic renewal on a device are untested. Back up your SD card first, and never test
-> while driving.
+> **Tested on one real device, including parked in-car trials.** It installs and gets its
+> certificate on a ready-made Compute Module 4 box running 2026.22.1. Audio changes remain
+> a candidate, not a confirmed fix. A regular Pi 4 and automatic renewal on a device are
+> untested. Back up your SD card first, and never test while driving.
 
 ## What it changes
 
@@ -17,7 +17,7 @@ not stop working when the one built into a release expires.
 | Certificate | The Pi gets and renews its own certificate for `car.dashperch.com`, with no account needed |
 | Frozen video | The page recovers after a video decoder error |
 | Phone internet | The Pi can use your phone's hotspot while the car stays on the Pi's own Wi-Fi. Off until you set it up. **[Please leave it off for now](#use-your-phones-internet)** |
-| Late sound | Browser sound catches up after a stall instead of staying behind the picture |
+| Sound continuity (candidate) | Keeps about one second of sound buffered instead of repeatedly chasing live playback. This adds roughly one second of sound delay; final in-car validation is pending |
 | Security | Other web sites open in the car can no longer change settings, send touches or watch the screen. The touch, video, sound and GPS services can only be reached through the web server |
 | Settings service | No crash when hardware details cannot be read; no display restart when nothing changed |
 | Touch service | No crash when the touch device cannot be opened |
