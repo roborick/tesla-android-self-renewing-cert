@@ -48,7 +48,7 @@ network as the Pi.
    Then run:
 
 ```sh
-adb connect <Pi address>
+adb connect <Pi address>:<port> # This port number is different than the one used to pair
 tools/certd-install.sh check     # changes no files; stops if this is not stock 2026.22.1
 tools/certd-install.sh install   # asks you to agree to the certificate terms
 adb reboot
