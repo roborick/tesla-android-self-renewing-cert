@@ -4,7 +4,7 @@
   const TAHtml = (global.TAHtml = global.TAHtml || {});
 
   TAHtml.constants = {
-    APP_VERSION: "2026.6.1",
+    APP_VERSION: "2026.22.1",
     DISPLAY_PREF_KEYS: [
       "DisplayRepository_isPrimaryDisplaySharedPreferencesKey",
       "flutter.DisplayRepository_isPrimaryDisplaySharedPreferencesKey",
