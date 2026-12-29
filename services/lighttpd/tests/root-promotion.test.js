@@ -59,6 +59,13 @@ test('root uses origin API/socket flavor and base-relative renderer paths on HTT
   assert.equal(read('audioplayback.js'), read('beta/js/audio/audioplayback.js'))
 })
 
+test('page version matches the Tesla Android build version', () => {
+  const build = fs.readFileSync(path.join(repo, 'vendor.mk'), 'utf8').match(/ro\.tesla-android\.build\.version=(\S+)/)[1]
+  const window = {}
+  vm.runInContext(read('beta/js/core/shared.js'), vm.createContext({ window, console }))
+  assert.equal(window.TAHtml.constants.APP_VERSION, build)
+})
+
 test('SW hashes match root, beta entry and all entry script/style assets', () => {
   const source = read('flutter_service_worker.js')
   const resources = JSON.parse(source.match(/const RESOURCES = (\{[\s\S]*?\});/)[1])
